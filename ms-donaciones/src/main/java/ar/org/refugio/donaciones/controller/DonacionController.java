@@ -10,6 +10,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import org.springframework.data.domain.Page;
@@ -85,8 +86,8 @@ public class DonacionController {
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
     public ResponseEntity<List<DonacionResponse>> listar(
             JwtAuthenticationToken auth,
-            @Parameter(description = "Numero de pagina (base 0)", example = "0") @RequestParam(defaultValue = "0") @PositiveOrZero int page,
-            @Parameter(description = "Cantidad de elementos por pagina (1 a 100)", example = "50") @RequestParam(defaultValue = "50") @Min(1) @Max(100) int size) {
+            @Parameter(description = "Numero de pagina (base 0)", example = "0") @RequestParam(defaultValue = "0") @PositiveOrZero(message = "debe ser mayor o igual a 0") int page,
+            @Parameter(description = "Cantidad de elementos por pagina (1 a 100)", example = "50") @RequestParam(defaultValue = "50") @Min(value = 1, message = "debe ser al menos 1") @Max(value = 100, message = "no puede superar 100") int size) {
         Page<DonacionResponse> pagina = service.listar(auth.getToken().getSubject(), esCoordinador(auth),
                 PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "id")));
         return ResponseEntity.ok()
@@ -114,7 +115,7 @@ public class DonacionController {
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "404", description = "No existe la donacion",
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
-    public DonacionResponse obtener(JwtAuthenticationToken auth, @Parameter(example = "1") @PathVariable Long id) {
+    public DonacionResponse obtener(JwtAuthenticationToken auth, @Parameter(example = "1") @PathVariable @Positive(message = "debe ser un entero positivo") Long id) {
         return service.obtener(auth.getToken().getSubject(), esCoordinador(auth), id);
     }
 

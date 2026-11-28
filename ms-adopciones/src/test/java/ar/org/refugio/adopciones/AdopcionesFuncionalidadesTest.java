@@ -38,14 +38,19 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
@@ -226,10 +231,9 @@ class AdopcionesFuncionalidadesTest {
         // Simula residual ADR-06: animal 20 quedo RESERVADO aunque solicitud quedo PENDIENTE;
         // y conflicto no auto-reparable: animal 21 en EN_ADAPTACION mientras solicitud esta APROBADA.
         reset(animalesClient);
-        when(animalesClient.obtener(20L))
-                .thenReturn(new AnimalDto(20L, "Animal-20", EstadoAnimal.RESERVADO, true, true, false));
-        when(animalesClient.obtener(21L))
-                .thenReturn(new AnimalDto(21L, "Animal-21", EstadoAnimal.EN_ADAPTACION, true, true, false));
+        when(animalesClient.obtenerVarios(anyCollection())).thenReturn(Map.of(
+                20L, new AnimalDto(20L, "Animal-20", EstadoAnimal.RESERVADO, true, true, false, idPendiente),
+                21L, new AnimalDto(21L, "Animal-21", EstadoAnimal.EN_ADAPTACION, true, true, false, idAprobada)));
         when(animalesClient.cambiarEstado(20L, EstadoAnimal.DISPONIBLE, idPendiente))
                 .thenReturn(new AnimalDto(20L, "Animal-20", EstadoAnimal.DISPONIBLE, true, true, false));
 
@@ -243,6 +247,61 @@ class AdopcionesFuncionalidadesTest {
 
         verify(animalesClient).cambiarEstado(20L, EstadoAnimal.DISPONIBLE, idPendiente);
         verify(animalesClient, never()).cambiarEstado(eq(21L), any(), anyLong());
+    }
+
+    @Test
+    void f3ReconciliadorLiberaAnimalTrabadoTrasAprobacionFallidaYCancelacion() throws Exception {
+        long idCancelada = crearSolicitud("adop-cancel", 25L);
+
+        // Simula aprobacion fallida a medias: el animal quedo RESERVADO por idCancelada en ms-animales
+        when(animalesClient.cambiarEstado(25L, EstadoAnimal.RESERVADO, idCancelada))
+                .thenThrow(new ServicioNoDisponibleException("Timeout tras aplicar reserva"));
+        mvc.perform(post("/api/solicitudes/{id}/aprobar", idCancelada).with(coordinador()))
+                .andExpect(status().isServiceUnavailable());
+
+        // El adoptante cancela su solicitud PENDIENTE
+        mvc.perform(post("/api/solicitudes/{id}/cancelar", idCancelada).with(adoptante("adop-cancel")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado").value("CANCELADA"));
+
+        // Al correr el reconciliador, detecta la solicitud CANCELADA reciente y libera el animal
+        reset(animalesClient);
+        when(animalesClient.obtenerVarios(anyCollection())).thenReturn(Map.of(
+                25L, new AnimalDto(25L, "Animal-25", EstadoAnimal.RESERVADO, true, true, false, idCancelada)));
+        when(animalesClient.cambiarEstado(25L, EstadoAnimal.DISPONIBLE, idCancelada))
+                .thenReturn(new AnimalDto(25L, "Animal-25", EstadoAnimal.DISPONIBLE, true, true, false));
+
+        mvc.perform(post("/api/solicitudes/reconciliacion").with(coordinador()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.evaluadas").value(1))
+                .andExpect(jsonPath("$.reparadas").value(1))
+                .andExpect(jsonPath("$.conflictos").value(0));
+
+        verify(animalesClient).cambiarEstado(25L, EstadoAnimal.DISPONIBLE, idCancelada);
+    }
+
+    @Test
+    void f3ReconciliadorConsultaAnimalesEnLoteSinLlamadasPorSolicitud() throws Exception {
+        for (int i = 0; i < 5; i++) {
+            crearSolicitud("adop-batch-" + i, 50L + i);
+        }
+        reset(animalesClient);
+        when(animalesClient.obtenerVarios(anyCollection())).thenAnswer(inv -> {
+            Collection<Long> ids = inv.getArgument(0);
+            Map<Long, AnimalDto> mapa = new LinkedHashMap<>();
+            for (Long id : ids) {
+                mapa.put(id, new AnimalDto(id, "Animal-" + id, EstadoAnimal.DISPONIBLE, true, true, false));
+            }
+            return mapa;
+        });
+
+        mvc.perform(post("/api/solicitudes/reconciliacion").with(coordinador()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.evaluadas").value(5))
+                .andExpect(jsonPath("$.reparadas").value(0));
+
+        verify(animalesClient, times(1)).obtenerVarios(anyCollection());
+        verify(animalesClient, never()).obtener(anyLong());
     }
 
     @Test

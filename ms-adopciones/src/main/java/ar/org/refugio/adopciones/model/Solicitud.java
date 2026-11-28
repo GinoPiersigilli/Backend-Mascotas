@@ -45,7 +45,7 @@ import java.util.List;
         @UniqueConstraint(name = "uk_solicitud_animal_pendiente", columnNames = "animal_pendiente"),
         @UniqueConstraint(name = "uk_solicitud_adoptante_activo", columnNames = "adoptante_activo")
 }, indexes = {
-        @Index(name = "idx_solicitud_adoptante_id", columnList = "adoptante_id"),
+        @Index(name = "idx_solicitud_adoptante_id_desc", columnList = "adoptante_id, id DESC"),
         @Index(name = "idx_solicitud_animal_estado", columnList = "animal_id, estado"),
         @Index(name = "idx_solicitud_estado_fecha_aprobacion", columnList = "estado, fecha_aprobacion"),
         @Index(name = "idx_solicitud_estado_fecha_control", columnList = "estado, fecha_control")

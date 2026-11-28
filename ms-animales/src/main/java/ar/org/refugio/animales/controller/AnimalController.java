@@ -10,6 +10,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -79,8 +80,8 @@ public class AnimalController {
     public ResponseEntity<List<AnimalResponse>> listar(
             @Parameter(description = "Filtrar por estado", example = "DISPONIBLE") @RequestParam(required = false) EstadoAnimal estado,
             @Parameter(description = "Filtrar por especie", example = "PERRO") @RequestParam(required = false) Especie especie,
-            @Parameter(description = "Numero de pagina (base 0)", example = "0") @RequestParam(defaultValue = "0") @PositiveOrZero int page,
-            @Parameter(description = "Cantidad de elementos por pagina (1 a 100)", example = "50") @RequestParam(defaultValue = "50") @Min(1) @Max(100) int size) {
+            @Parameter(description = "Numero de pagina (base 0)", example = "0") @RequestParam(defaultValue = "0") @PositiveOrZero(message = "debe ser mayor o igual a 0") int page,
+            @Parameter(description = "Cantidad de elementos por pagina (1 a 100)", example = "50") @RequestParam(defaultValue = "50") @Min(value = 1, message = "debe ser al menos 1") @Max(value = 100, message = "no puede superar 100") int size) {
         Page<AnimalResponse> pagina = service.listar(estado, especie,
                 PageRequest.of(page, size, Sort.by(Sort.Direction.ASC, "id")));
         return ResponseEntity.ok()
@@ -97,7 +98,7 @@ public class AnimalController {
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "404", description = "No existe el animal",
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
-    public AnimalResponse obtener(@Parameter(example = "1") @PathVariable Long id) {
+    public AnimalResponse obtener(@Parameter(example = "1") @PathVariable @Positive(message = "debe ser un entero positivo") Long id) {
         return service.obtener(id);
     }
 
@@ -114,7 +115,7 @@ public class AnimalController {
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "409", description = "Modificacion concurrente (@Version)",
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
-    public AnimalResponse actualizar(@Parameter(example = "1") @PathVariable Long id, @Valid @RequestBody AnimalRequest request) {
+    public AnimalResponse actualizar(@Parameter(example = "1") @PathVariable @Positive(message = "debe ser un entero positivo") Long id, @Valid @RequestBody AnimalRequest request) {
         return service.actualizar(id, request);
     }
 
@@ -131,7 +132,7 @@ public class AnimalController {
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "409", description = "Tiene una adopcion en curso (R-13) o no esta DISPONIBLE",
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
-    public AnimalResponse marcarNoDisponible(@Parameter(example = "1") @PathVariable Long id, @Valid @RequestBody MotivoRequest request) {
+    public AnimalResponse marcarNoDisponible(@Parameter(example = "1") @PathVariable @Positive(message = "debe ser un entero positivo") Long id, @Valid @RequestBody MotivoRequest request) {
         return service.marcarNoDisponible(id, request.motivo());
     }
 
@@ -146,7 +147,7 @@ public class AnimalController {
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "409", description = "El animal no esta NO_DISPONIBLE",
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
-    public AnimalResponse marcarDisponible(@Parameter(example = "1") @PathVariable Long id) {
+    public AnimalResponse marcarDisponible(@Parameter(example = "1") @PathVariable @Positive(message = "debe ser un entero positivo") Long id) {
         return service.marcarDisponible(id);
     }
 }

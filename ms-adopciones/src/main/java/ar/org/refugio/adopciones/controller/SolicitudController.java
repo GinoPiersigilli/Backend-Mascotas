@@ -10,6 +10,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -93,8 +94,8 @@ public class SolicitudController {
             @Parameter(description = "Filtrar por estado", example = "PENDIENTE") @RequestParam(required = false) EstadoSolicitud estado,
             @Parameter(description = "Filtrar solicitudes EN_ADAPTACION con control final vencido (solo COORDINADOR)", example = "true")
             @RequestParam(required = false) Boolean controlVencido,
-            @Parameter(description = "Numero de pagina (base 0)", example = "0") @RequestParam(defaultValue = "0") @PositiveOrZero int page,
-            @Parameter(description = "Cantidad de elementos por pagina (1 a 100)", example = "50") @RequestParam(defaultValue = "50") @Min(1) @Max(100) int size) {
+            @Parameter(description = "Numero de pagina (base 0)", example = "0") @RequestParam(defaultValue = "0") @PositiveOrZero(message = "debe ser mayor o igual a 0") int page,
+            @Parameter(description = "Cantidad de elementos por pagina (1 a 100)", example = "50") @RequestParam(defaultValue = "50") @Min(value = 1, message = "debe ser al menos 1") @Max(value = 100, message = "no puede superar 100") int size) {
         Page<SolicitudResponse> pagina = service.listar(UsuarioActual.de(auth), estado, controlVencido,
                 PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "id")));
         return ResponseEntity.ok()
@@ -133,7 +134,7 @@ public class SolicitudController {
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "404", description = "No existe la solicitud",
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
-    public SolicitudResponse obtener(JwtAuthenticationToken auth, @Parameter(example = "1") @PathVariable Long id) {
+    public SolicitudResponse obtener(JwtAuthenticationToken auth, @Parameter(example = "1") @PathVariable @Positive(message = "debe ser un entero positivo") Long id) {
         return service.obtener(UsuarioActual.de(auth), id);
     }
 
@@ -146,7 +147,7 @@ public class SolicitudController {
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "404", description = "No existe la solicitud",
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
-    public List<EventoResponse> historial(JwtAuthenticationToken auth, @Parameter(example = "1") @PathVariable Long id) {
+    public List<EventoResponse> historial(JwtAuthenticationToken auth, @Parameter(example = "1") @PathVariable @Positive(message = "debe ser un entero positivo") Long id) {
         return service.historial(UsuarioActual.de(auth), id);
     }
 
@@ -161,7 +162,7 @@ public class SolicitudController {
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "409", description = "No esta PENDIENTE o modificacion concurrente",
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
-    public SolicitudResponse cancelar(JwtAuthenticationToken auth, @Parameter(example = "1") @PathVariable Long id) {
+    public SolicitudResponse cancelar(JwtAuthenticationToken auth, @Parameter(example = "1") @PathVariable @Positive(message = "debe ser un entero positivo") Long id) {
         return service.cancelar(UsuarioActual.de(auth), id);
     }
 
@@ -180,7 +181,7 @@ public class SolicitudController {
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "503", description = "Animales no responde: la solicitud sigue PENDIENTE",
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
-    public SolicitudResponse aprobar(JwtAuthenticationToken auth, @Parameter(example = "1") @PathVariable Long id,
+    public SolicitudResponse aprobar(JwtAuthenticationToken auth, @Parameter(example = "1") @PathVariable @Positive(message = "debe ser un entero positivo") Long id,
                                      @Valid @RequestBody(required = false) SolicitudRequests.Aprobar request) {
         String justificacion = request == null ? null : request.justificacion();
         return service.aprobar(UsuarioActual.de(auth), id, justificacion);
@@ -199,7 +200,7 @@ public class SolicitudController {
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "409", description = "No esta PENDIENTE o modificacion concurrente",
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
-    public SolicitudResponse rechazar(JwtAuthenticationToken auth, @Parameter(example = "1") @PathVariable Long id,
+    public SolicitudResponse rechazar(JwtAuthenticationToken auth, @Parameter(example = "1") @PathVariable @Positive(message = "debe ser un entero positivo") Long id,
                                       @Valid @RequestBody SolicitudRequests.Motivo request) {
         return service.rechazar(UsuarioActual.de(auth), id, request.motivo());
     }
@@ -217,7 +218,7 @@ public class SolicitudController {
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "503", description = "Animales no responde",
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
-    public SolicitudResponse confirmarEntrega(JwtAuthenticationToken auth, @Parameter(example = "1") @PathVariable Long id) {
+    public SolicitudResponse confirmarEntrega(JwtAuthenticationToken auth, @Parameter(example = "1") @PathVariable @Positive(message = "debe ser un entero positivo") Long id) {
         return service.confirmarEntrega(UsuarioActual.de(auth), id);
     }
 
@@ -236,7 +237,7 @@ public class SolicitudController {
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "503", description = "Animales no responde",
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
-    public SolicitudResponse cancelarEntrega(JwtAuthenticationToken auth, @Parameter(example = "1") @PathVariable Long id,
+    public SolicitudResponse cancelarEntrega(JwtAuthenticationToken auth, @Parameter(example = "1") @PathVariable @Positive(message = "debe ser un entero positivo") Long id,
                                              @Valid @RequestBody SolicitudRequests.Motivo request) {
         return service.cancelarEntrega(UsuarioActual.de(auth), id, request.motivo());
     }
@@ -256,7 +257,7 @@ public class SolicitudController {
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "503", description = "Animales no responde",
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
-    public SolicitudResponse controlFinal(JwtAuthenticationToken auth, @Parameter(example = "1") @PathVariable Long id,
+    public SolicitudResponse controlFinal(JwtAuthenticationToken auth, @Parameter(example = "1") @PathVariable @Positive(message = "debe ser un entero positivo") Long id,
                                           @Valid @RequestBody SolicitudRequests.ControlFinal request) {
         return service.registrarControl(UsuarioActual.de(auth), id, request.resultado(), request.observaciones());
     }
@@ -276,7 +277,7 @@ public class SolicitudController {
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "503", description = "Animales no responde",
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
-    public SolicitudResponse devolucion(JwtAuthenticationToken auth, @Parameter(example = "1") @PathVariable Long id,
+    public SolicitudResponse devolucion(JwtAuthenticationToken auth, @Parameter(example = "1") @PathVariable @Positive(message = "debe ser un entero positivo") Long id,
                                         @Valid @RequestBody SolicitudRequests.Motivo request) {
         return service.devolver(UsuarioActual.de(auth), id, request.motivo());
     }

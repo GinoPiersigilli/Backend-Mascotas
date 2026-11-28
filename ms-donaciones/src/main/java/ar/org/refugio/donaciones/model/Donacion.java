@@ -15,7 +15,9 @@ import ar.org.refugio.common.exception.ConflictoException;
 import ar.org.refugio.common.exception.SolicitudInvalidaException;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 
 /**
  * Donacion a la cuenta comun de la organizacion.
@@ -29,7 +31,7 @@ import java.time.LocalDateTime;
 @Table(name = "donacion", uniqueConstraints = {
         @UniqueConstraint(name = "uk_donacion_donante_idempotency_key", columnNames = {"donante_id", "idempotency_key"})
 }, indexes = {
-        @Index(name = "idx_donacion_donante_id", columnList = "donante_id"),
+        @Index(name = "idx_donacion_donante_id_desc", columnList = "donante_id, id DESC"),
         @Index(name = "idx_donacion_estado", columnList = "estado")
 })
 public class Donacion {
@@ -62,7 +64,7 @@ public class Donacion {
     @Column(name = "fecha_actualizacion", nullable = false)
     private LocalDateTime fechaActualizacion;
 
-    @Column(name = "link_pago", nullable = false, length = 1000)
+    @Column(name = "link_pago", length = 1000)
     private String linkPago;
 
     @Column(name = "preferencia_id", length = 100)
@@ -96,13 +98,14 @@ public class Donacion {
         }
         this.referencia = referencia;
         this.donanteId = donanteId;
-        this.monto = monto;
+        this.monto = monto.setScale(2, RoundingMode.HALF_UP);
         this.moneda = MONEDA;
         this.estado = EstadoDonacion.PENDIENTE;
         this.preferenciaId = preferenciaId;
         this.linkPago = linkPago;
-        this.fechaCreacion = ahora;
-        this.fechaActualizacion = ahora;
+        LocalDateTime fecha = ahora == null ? null : ahora.truncatedTo(ChronoUnit.MICROS);
+        this.fechaCreacion = fecha;
+        this.fechaActualizacion = fecha;
         this.idempotencyKey = idempotencyKey;
         this.requestHash = requestHash;
     }
@@ -124,7 +127,16 @@ public class Donacion {
         }
         this.pagoId = pagoId.trim();
         this.estado = EstadoDonacion.CONFIRMADA;
-        this.fechaActualizacion = ahora;
+        this.fechaActualizacion = ahora == null ? null : ahora.truncatedTo(ChronoUnit.MICROS);
+    }
+
+    public boolean tieneLinkPago() {
+        return linkPago != null && !linkPago.isBlank();
+    }
+
+    public void registrarCobro(String preferenciaId, String linkPago) {
+        this.preferenciaId = preferenciaId;
+        this.linkPago = linkPago;
     }
 
     public boolean perteneceA(String usuario) {

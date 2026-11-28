@@ -89,41 +89,84 @@ public class DonacionService {
     public DonacionResponse crear(String donanteId, BigDecimal monto, String idempotencyKey) {
         Donacion.validarMonto(monto, props.montoMinimo());
         String clave = (idempotencyKey == null || idempotencyKey.isBlank()) ? null : idempotencyKey.trim();
-        String hash = clave == null ? null : hashSolicitud(monto);
-
         if (clave != null) {
-            Optional<Donacion> existente = Objects.requireNonNull(txReadOnly.execute(
-                    st -> repository.findByDonanteIdAndIdempotencyKey(donanteId, clave)));
-            if (existente.isPresent()) {
-                return resolverIdempotencia(existente.get(), hash);
-            }
+            return crearConIdempotencia(donanteId, monto, clave);
         }
 
         String referencia = UUID.randomUUID().toString();
         MercadoPagoClient.Cobro cobro = mercadoPago.crearCobro(referencia, monto, props.mercadoPago().tituloItem());
         Donacion donacion = new Donacion(referencia, donanteId, monto, cobro.preferenciaId(), cobro.linkPago(),
-                LocalDateTime.now(clock), clave, hash);
+                LocalDateTime.now(clock), null, null);
+        DonacionResponse respuesta = Objects.requireNonNull(
+                tx.execute(st -> DonacionResponse.desde(repository.saveAndFlush(donacion), false)));
+        donacionesCreadas.increment();
+        log.info("Donacion {} creada PENDIENTE por {} ARS", respuesta.id(), monto);
+        return respuesta;
+    }
+
+    private DonacionResponse crearConIdempotencia(String donanteId, BigDecimal monto, String clave) {
+        String hash = hashSolicitud(monto);
+        String referencia = UUID.randomUUID().toString();
+        LocalDateTime ahora = LocalDateTime.now(clock);
+
+        Donacion reservada = intentarReservar(donanteId, monto, clave, hash, referencia, ahora);
+        if (reservada == null) {
+            Donacion existente = Objects.requireNonNull(txReadOnly.execute(
+                    st -> repository.findByDonanteIdAndIdempotencyKey(donanteId, clave)))
+                    .orElseThrow(() -> new ConflictoException(
+                            "La donacion con esta clave de idempotencia esta en proceso; reintente en unos segundos"));
+            return resolverIdempotencia(existente, hash);
+        }
+
+        Long idReservada = reservada.getId();
+        final MercadoPagoClient.Cobro cobro;
         try {
-            DonacionResponse respuesta = Objects.requireNonNull(
-                    tx.execute(st -> DonacionResponse.desde(repository.saveAndFlush(donacion), true)));
-            donacionesCreadas.increment();
-            log.info("Donacion {} creada PENDIENTE por {} ARS", respuesta.id(), monto);
-            return respuesta;
-        } catch (DataIntegrityViolationException e) {
-            if (clave != null) {
-                Optional<Donacion> ganadora = Objects.requireNonNull(txReadOnly.execute(
-                        st -> repository.findByDonanteIdAndIdempotencyKey(donanteId, clave)));
-                if (ganadora.isPresent()) {
-                    return resolverIdempotencia(ganadora.get(), hash);
-                }
-            }
+            cobro = mercadoPago.crearCobro(reservada.getReferencia(), monto, props.mercadoPago().tituloItem());
+        } catch (RuntimeException e) {
+            liberarReserva(idReservada);
             throw e;
+        }
+
+        DonacionResponse respuesta = Objects.requireNonNull(tx.execute(st -> {
+            Donacion d = buscar(idReservada);
+            d.registrarCobro(cobro.preferenciaId(), cobro.linkPago());
+            return DonacionResponse.desde(repository.saveAndFlush(d), false);
+        }));
+        donacionesCreadas.increment();
+        log.info("Donacion {} creada PENDIENTE por {} ARS", respuesta.id(), monto);
+        return respuesta;
+    }
+
+    private Donacion intentarReservar(String donanteId, BigDecimal monto, String clave, String hash,
+                                      String referencia, LocalDateTime ahora) {
+        try {
+            return tx.execute(st -> {
+                if (repository.findByDonanteIdAndIdempotencyKey(donanteId, clave).isPresent()) {
+                    return null;
+                }
+                Donacion reserva = new Donacion(referencia, donanteId, monto, null, null, ahora, clave, hash);
+                return repository.saveAndFlush(reserva);
+            });
+        } catch (DataIntegrityViolationException e) {
+            return null;
+        }
+    }
+
+    private void liberarReserva(Long idReservada) {
+        try {
+            tx.executeWithoutResult(st -> repository.deleteById(idReservada));
+        } catch (RuntimeException ex) {
+            log.warn("No se pudo liberar la reserva de donacion {}: {}", idReservada, ex.getMessage());
         }
     }
 
     private DonacionResponse resolverIdempotencia(Donacion existente, String hashActual) {
         if (!hashActual.equals(existente.getRequestHash())) {
             throw new ConflictoException("La clave de idempotencia ya fue utilizada con un monto diferente");
+        }
+        if (!existente.tieneLinkPago()) {
+            throw new ConflictoException(
+                    "La donacion con esta clave de idempotencia esta en proceso; reintente en unos segundos");
         }
         log.info("Reutilizando donacion {} por Idempotency-Key sin duplicar cobro", existente.getId());
         return DonacionResponse.desde(existente, existente.getEstado() == EstadoDonacion.CONFIRMADA);

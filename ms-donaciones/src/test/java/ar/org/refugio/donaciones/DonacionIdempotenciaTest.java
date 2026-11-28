@@ -16,6 +16,14 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import ar.org.refugio.donaciones.client.MercadoPagoClient;
 import ar.org.refugio.donaciones.repository.DonacionRepository;
 
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -69,6 +77,7 @@ class DonacionIdempotenciaTest {
                         .header("Idempotency-Key", "idem-key-1")
                         .contentType(MediaType.APPLICATION_JSON).content("{\"monto\":500}"))
                 .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.verificado").value(false))
                 .andReturn().getResponse().getContentAsString();
         long id1 = ((Number) JsonPath.read(primera, "$.id")).longValue();
 
@@ -77,10 +86,59 @@ class DonacionIdempotenciaTest {
                         .contentType(MediaType.APPLICATION_JSON).content("{\"monto\":500.00}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").value(id1))
+                .andExpect(jsonPath("$.verificado").value(false))
                 .andExpect(jsonPath("$.linkPago").value("https://mp.test/checkout?pref_id=pref-idem"))
                 .andReturn().getResponse().getContentAsString();
 
-        assertThat(((Number) JsonPath.read(reintento, "$.id")).longValue()).isEqualTo(id1);
+        assertThat(reintento).isEqualTo(primera);
+        assertThat(repository.count()).isEqualTo(1);
+        verify(mercadoPago, times(1)).crearCobro(anyString(), any(), anyString());
+    }
+
+    @Test
+    void dosPostSimultaneosConMismaClaveSoloLlamanUnaVezAMercadoPago() throws Exception {
+        CountDownLatch enMercadoPago = new CountDownLatch(1);
+        CountDownLatch soltarMercadoPago = new CountDownLatch(1);
+        when(mercadoPago.crearCobro(anyString(), any(), anyString())).thenAnswer(inv -> {
+            enMercadoPago.countDown();
+            soltarMercadoPago.await(2, TimeUnit.SECONDS);
+            return new MercadoPagoClient.Cobro("pref-conc", "https://mp.test/checkout?pref_id=pref-conc");
+        });
+
+        CountDownLatch arranque = new CountDownLatch(2);
+        Callable<org.springframework.test.web.servlet.MvcResult> peticion = () -> {
+            arranque.countDown();
+            arranque.await(5, TimeUnit.SECONDS);
+            return mvc.perform(post("/api/donaciones").with(adoptante("ana"))
+                            .header("Idempotency-Key", "idem-concurrente-1")
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"monto\":500}"))
+                    .andReturn();
+        };
+
+        try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
+            Future<org.springframework.test.web.servlet.MvcResult> f1 = pool.submit(peticion);
+            Future<org.springframework.test.web.servlet.MvcResult> f2 = pool.submit(peticion);
+
+            assertThat(enMercadoPago.await(5, TimeUnit.SECONDS)).isTrue();
+            Thread.sleep(200);
+            soltarMercadoPago.countDown();
+
+            var r1 = f1.get(10, TimeUnit.SECONDS);
+            var r2 = f2.get(10, TimeUnit.SECONDS);
+            List<Integer> estados = List.of(r1.getResponse().getStatus(), r2.getResponse().getStatus());
+            assertThat(estados).containsExactlyInAnyOrder(201, 409);
+
+            String ganadora = r1.getResponse().getStatus() == 201
+                    ? r1.getResponse().getContentAsString()
+                    : r2.getResponse().getContentAsString();
+            String reintento = mvc.perform(post("/api/donaciones").with(adoptante("ana"))
+                            .header("Idempotency-Key", "idem-concurrente-1")
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"monto\":500}"))
+                    .andExpect(status().isCreated())
+                    .andReturn().getResponse().getContentAsString();
+            assertThat(reintento).isEqualTo(ganadora);
+        }
+
         assertThat(repository.count()).isEqualTo(1);
         verify(mercadoPago, times(1)).crearCobro(anyString(), any(), anyString());
     }

@@ -48,7 +48,7 @@
             <groupId>ar.org.refugio</groupId>
             <artifactId>common</artifactId>
         </dependency>
-        <!-- Circuit breaker y retry para clientes HTTP (version gestionada por Spring Cloud BOM) -->
+        <!-- Circuit breaker, retry y bulkhead para clientes HTTP (version gestionada por Spring Cloud BOM) -->
         <dependency>
             <groupId>io.github.resilience4j</groupId>
             <artifactId>resilience4j-circuitbreaker</artifactId>
@@ -56,6 +56,10 @@
         <dependency>
             <groupId>io.github.resilience4j</groupId>
             <artifactId>resilience4j-retry</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.github.resilience4j</groupId>
+            <artifactId>resilience4j-bulkhead</artifactId>
         </dependency>
         <!-- Bloqueo distribuido JDBC para @Scheduled con multiples replicas (ADR-20) -->
         <dependency>

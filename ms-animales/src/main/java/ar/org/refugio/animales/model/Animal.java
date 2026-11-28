@@ -24,7 +24,7 @@ import java.time.LocalDateTime;
  */
 @Entity
 @Table(name = "animal", indexes = {
-        @Index(name = "idx_animal_estado_especie", columnList = "estado, especie")
+        @Index(name = "idx_animal_estado_especie_id", columnList = "estado, especie, id")
 })
 public class Animal {
 

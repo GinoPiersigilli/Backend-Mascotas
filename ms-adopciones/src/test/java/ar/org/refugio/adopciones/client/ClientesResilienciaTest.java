@@ -259,4 +259,48 @@ class ClientesResilienciaTest {
             server.stop(0);
         }
     }
+
+    @Test
+    void animalesObtenerReintentaFalloTransitorioSinAbrirCircuito() throws Exception {
+        AtomicInteger hits = new AtomicInteger();
+
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/internal/animales/1", ex -> {
+            if (hits.incrementAndGet() == 1) {
+                ex.sendResponseHeaders(503, -1);
+                ex.close();
+                return;
+            }
+            byte[] body = """
+                    {"id":1,"nombre":"Luna","especie":"PERRO","edadMeses":24,"tamanio":"MEDIANO",
+                     "aptoNinios":true,"aptoOtrosAnimales":true,"requiereEspacioExterior":false,"estado":"DISPONIBLE"}
+                    """.getBytes(StandardCharsets.UTF_8);
+            ex.getResponseHeaders().add("Content-Type", "application/json");
+            ex.sendResponseHeaders(200, body.length);
+            ex.getResponseBody().write(body);
+            ex.close();
+        });
+        server.start();
+        try {
+            String baseUrl = "http://127.0.0.1:" + server.getAddress().getPort();
+            ServiceTokenProvider tokens = mock(ServiceTokenProvider.class);
+            when(tokens.obtenerToken()).thenReturn("token-servicio");
+            CircuitBreaker cb = circuitoRapido("animales-retry-test");
+            Retry retry = Retry.of("animales-retry-test", RetryConfig.custom()
+                    .maxAttempts(3)
+                    .waitDuration(Duration.ofMillis(20))
+                    .retryExceptions(ServicioNoDisponibleException.class)
+                    .build());
+            AnimalesClient client = new AnimalesClient(
+                    restClientConTimeout(baseUrl, Duration.ofSeconds(1)), tokens, cb, retry);
+
+            AnimalDto animal = client.obtener(1L);
+            assertThat(animal.estado()).isEqualTo(EstadoAnimal.DISPONIBLE);
+            assertThat(hits.get()).isEqualTo(2);
+            assertThat(cb.getState()).isEqualTo(CircuitBreaker.State.CLOSED);
+            assertThat(cb.getMetrics().getNumberOfFailedCalls()).isZero();
+        } finally {
+            server.stop(0);
+        }
+    }
 }

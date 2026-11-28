@@ -20,6 +20,7 @@ import ar.org.refugio.donaciones.client.MercadoPagoClient;
 import ar.org.refugio.donaciones.repository.DonacionRepository;
 import ar.org.refugio.donaciones.service.VerificadorFirmaMercadoPago;
 
+import java.time.Instant;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -140,7 +141,7 @@ class DonacionesMetricasTest {
         when(mercadoPago.obtenerPago("9002")).thenReturn(
                 Optional.of(new MercadoPagoClient.PagoDetalle("9002", "approved", referencia2)));
 
-        String ts = "1704908010";
+        String ts = String.valueOf(Instant.now().getEpochSecond());
         String reqId = "req-ok-9002";
         String firma = VerificadorFirmaMercadoPago.firmar("test-webhook-secret", "9002", reqId, ts);
         mvc.perform(post("/api/donaciones/webhooks/mercadopago")

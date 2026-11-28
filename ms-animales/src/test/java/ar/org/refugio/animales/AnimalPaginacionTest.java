@@ -101,15 +101,24 @@ class AnimalPaginacionTest {
         mvc.perform(get("/api/animales").param("size", "101").with(adoptante()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400))
-                .andExpect(jsonPath("$.errores[0].campo").value("size"));
+                .andExpect(jsonPath("$.errores[0].campo").value("size"))
+                .andExpect(jsonPath("$.errores[0].mensaje").value("no puede superar 100"));
 
         mvc.perform(get("/api/animales").param("size", "0").with(adoptante()))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.status").value(400));
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.errores[0].mensaje").value("debe ser al menos 1"));
 
         mvc.perform(get("/api/animales").param("page", "-1").with(adoptante()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400))
-                .andExpect(jsonPath("$.errores[0].campo").value("page"));
+                .andExpect(jsonPath("$.errores[0].campo").value("page"))
+                .andExpect(jsonPath("$.errores[0].mensaje").value("debe ser mayor o igual a 0"));
+
+        mvc.perform(get("/api/animales/0").with(adoptante()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.errores[0].campo").value("id"))
+                .andExpect(jsonPath("$.errores[0].mensaje").value("debe ser un entero positivo"));
     }
 }

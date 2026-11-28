@@ -1,6 +1,42 @@
 {
   "components" : {
     "schemas" : {
+      "AnimalInternoResponse" : {
+        "properties" : {
+          "aptoNinios" : {
+            "example" : true,
+            "type" : "boolean"
+          },
+          "aptoOtrosAnimales" : {
+            "example" : true,
+            "type" : "boolean"
+          },
+          "estado" : {
+            "enum" : [ "DISPONIBLE", "RESERVADO", "EN_ADAPTACION", "ADOPTADO", "NO_DISPONIBLE" ],
+            "example" : "DISPONIBLE",
+            "type" : "string"
+          },
+          "id" : {
+            "example" : 1,
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "nombre" : {
+            "example" : "Luna",
+            "type" : "string"
+          },
+          "requiereEspacioExterior" : {
+            "example" : false,
+            "type" : "boolean"
+          },
+          "solicitudActivaId" : {
+            "example" : 42,
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        },
+        "type" : "object"
+      },
       "AnimalRequest" : {
         "properties" : {
           "aptoNinios" : {
@@ -355,6 +391,7 @@
           "name" : "id",
           "required" : true,
           "schema" : {
+            "exclusiveMinimum" : 0,
             "format" : "int64",
             "type" : "integer"
           }
@@ -412,6 +449,7 @@
           "name" : "id",
           "required" : true,
           "schema" : {
+            "exclusiveMinimum" : 0,
             "format" : "int64",
             "type" : "integer"
           }
@@ -501,6 +539,7 @@
           "name" : "id",
           "required" : true,
           "schema" : {
+            "exclusiveMinimum" : 0,
             "format" : "int64",
             "type" : "integer"
           }
@@ -570,6 +609,7 @@
           "name" : "id",
           "required" : true,
           "schema" : {
+            "exclusiveMinimum" : 0,
             "format" : "int64",
             "type" : "integer"
           }
@@ -650,6 +690,75 @@
         "tags" : [ "Animales" ]
       }
     },
+    "/internal/animales" : {
+      "get" : {
+        "operationId" : "obtenerVarios",
+        "parameters" : [ {
+          "description" : "IDs de animales a consultar (1 a 100)",
+          "example" : "1,2,3",
+          "in" : "query",
+          "name" : "ids",
+          "required" : true,
+          "schema" : {
+            "items" : {
+              "exclusiveMinimum" : 0,
+              "format" : "int64",
+              "type" : "integer"
+            },
+            "maxItems" : 100,
+            "minItems" : 0,
+            "type" : "array"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/AnimalInternoResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "Animales encontrados (los IDs inexistentes se omiten)"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "Lista de IDs invalida o excesiva"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "No autenticado"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "Requiere rol SERVICIO"
+          }
+        },
+        "summary" : "Consulta varios animales en lote por sus IDs (reconciliador de Adopciones)",
+        "tags" : [ "Interna" ]
+      }
+    },
     "/internal/animales/{id}" : {
       "get" : {
         "operationId" : "obtener_1",
@@ -659,6 +768,7 @@
           "name" : "id",
           "required" : true,
           "schema" : {
+            "exclusiveMinimum" : 0,
             "format" : "int64",
             "type" : "integer"
           }
@@ -718,6 +828,7 @@
           "name" : "id",
           "required" : true,
           "schema" : {
+            "exclusiveMinimum" : 0,
             "format" : "int64",
             "type" : "integer"
           }

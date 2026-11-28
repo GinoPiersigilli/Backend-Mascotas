@@ -26,7 +26,9 @@ public record IntegracionesProperties(
             @NotBlank String baseUrl,
             @NotNull @DurationMin(millis = 1) Duration connectTimeout,
             @NotNull @DurationMin(millis = 1) Duration readTimeout,
-            @Valid @NotNull Circuito circuitBreaker) {
+            @Valid @NotNull Circuito circuitBreaker,
+            @Valid @NotNull Reintento retry,
+            @Valid @NotNull Bulkhead bulkhead) {
     }
 
     /** Cliente confidencial "adopciones-service" con grant client_credentials (rol SERVICIO). */
@@ -57,5 +59,10 @@ public record IntegracionesProperties(
     public record Reintento(
             @Min(1) @Max(5) int maxAttempts,
             @NotNull @DurationMin(millis = 1) Duration waitDuration) {
+    }
+
+    public record Bulkhead(
+            @Min(1) int maxConcurrentCalls,
+            @NotNull @DurationMin(millis = 0) Duration maxWaitDuration) {
     }
 }

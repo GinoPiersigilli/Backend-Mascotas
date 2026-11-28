@@ -113,6 +113,49 @@ class DonacionesReconciliacionYWebhookTest {
     }
 
     @Test
+    void webhookRechazaTimestampViejoOFuturoYAceptaTimestampActualEnSegundosYMilisegundos() throws Exception {
+        String tsViejo = String.valueOf(AHORA.minusSeconds(600).getEpochSecond());
+        String v1Viejo = VerificadorFirmaMercadoPago.firmar(SECRETO_TEST, "order-old", "req-old", tsViejo);
+        mvc.perform(post("/api/donaciones/webhooks/mercadopago")
+                        .param("type", "merchant_order")
+                        .param("data.id", "order-old")
+                        .header("x-request-id", "req-old")
+                        .header("x-signature", "ts=" + tsViejo + ",v1=" + v1Viejo))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401));
+
+        String tsFuturo = String.valueOf(AHORA.plusSeconds(600).getEpochSecond());
+        String v1Futuro = VerificadorFirmaMercadoPago.firmar(SECRETO_TEST, "order-fut", "req-fut", tsFuturo);
+        mvc.perform(post("/api/donaciones/webhooks/mercadopago")
+                        .param("type", "merchant_order")
+                        .param("data.id", "order-fut")
+                        .header("x-request-id", "req-fut")
+                        .header("x-signature", "ts=" + tsFuturo + ",v1=" + v1Futuro))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401));
+
+        String tsAhoraSeg = String.valueOf(AHORA.getEpochSecond());
+        String v1AhoraSeg = VerificadorFirmaMercadoPago.firmar(SECRETO_TEST, "order-now", "req-now", tsAhoraSeg);
+        mvc.perform(post("/api/donaciones/webhooks/mercadopago")
+                        .param("type", "merchant_order")
+                        .param("data.id", "order-now")
+                        .header("x-request-id", "req-now")
+                        .header("x-signature", "ts=" + tsAhoraSeg + ",v1=" + v1AhoraSeg))
+                .andExpect(status().isOk());
+
+        String tsAhoraMs = String.valueOf(AHORA.toEpochMilli());
+        String v1AhoraMs = VerificadorFirmaMercadoPago.firmar(SECRETO_TEST, "order-now-ms", "req-now-ms", tsAhoraMs);
+        mvc.perform(post("/api/donaciones/webhooks/mercadopago")
+                        .param("type", "merchant_order")
+                        .param("data.id", "order-now-ms")
+                        .header("x-request-id", "req-now-ms")
+                        .header("x-signature", "ts=" + tsAhoraMs + ",v1=" + v1AhoraMs))
+                .andExpect(status().isOk());
+
+        verify(mercadoPago, never()).obtenerPago(anyString());
+    }
+
+    @Test
     void webhookValidoConfirmaDonacionIdempotentemente() throws Exception {
         Donacion guardada = repository.saveAndFlush(new Donacion(
                 "ref-wh-1", "donante-1", new BigDecimal("750.00"), "pref-1",
@@ -120,7 +163,7 @@ class DonacionesReconciliacionYWebhookTest {
         when(mercadoPago.obtenerPago("999888777"))
                 .thenReturn(Optional.of(new PagoDetalle("999888777", "approved", "ref-wh-1")));
 
-        String ts = "1704908010";
+        String ts = String.valueOf(AHORA.getEpochSecond());
         String reqId = "req-abc-1";
         String v1 = VerificadorFirmaMercadoPago.firmar(SECRETO_TEST, "999888777", reqId, ts);
         String xSignature = "ts=" + ts + ",v1=" + v1;
@@ -155,7 +198,7 @@ class DonacionesReconciliacionYWebhookTest {
 
     @Test
     void webhookIgnoraEventosNoRelacionadosAPagosYDevuelve503SiMpNoResponde() throws Exception {
-        String ts = "1704908010";
+        String ts = String.valueOf(AHORA.getEpochSecond());
         String v1Otros = VerificadorFirmaMercadoPago.firmar(SECRETO_TEST, "order-1", "req-2", ts);
         mvc.perform(post("/api/donaciones/webhooks/mercadopago")
                         .param("type", "merchant_order")

@@ -29,6 +29,7 @@ public record DonacionesProperties(
             @NotBlank String baseUrl,
             String accessToken,
             String webhookSecret,
+            @NotNull @DurationMin(seconds = 1) Duration webhookMaxAntiguedad,
             @NotNull @DurationMin(millis = 1) Duration connectTimeout,
             @NotNull @DurationMin(millis = 1) Duration readTimeout,
             boolean usarSandboxInitPoint,

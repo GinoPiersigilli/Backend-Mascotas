@@ -55,6 +55,12 @@ adopciones:
         minimum-number-of-calls: ${ANIMALES_CB_MIN_CALLS:5}
         wait-duration-in-open-state: ${ANIMALES_CB_WAIT_OPEN:15s}
         permitted-number-of-calls-in-half-open-state: ${ANIMALES_CB_HALF_OPEN_CALLS:2}
+      retry:
+        max-attempts: ${ANIMALES_RETRY_MAX_ATTEMPTS:3}
+        wait-duration: ${ANIMALES_RETRY_WAIT:200ms}
+      bulkhead:
+        max-concurrent-calls: ${ANIMALES_BULKHEAD_MAX_CONCURRENT_CALLS:6}
+        max-wait-duration: ${ANIMALES_BULKHEAD_MAX_WAIT:0ms}
     keycloak:
       token-uri: ${KEYCLOAK_TOKEN_URI:http://localhost:8180/realms/adopciones/protocol/openid-connect/token}
       client-id: ${ADOPCIONES_SERVICE_CLIENT_ID:adopciones-service}
@@ -82,6 +88,9 @@ adopciones:
     reconciliacion-intervalo-ms: ${RECONCILIACION_INTERVALO_MS:600000}
   metricas:
     cache-ttl: ${ADOPCIONES_METRICAS_CACHE_TTL:5s}
+  reconciliacion:
+    ventana-terminales: ${RECONCILIACION_VENTANA_TERMINALES:7d}
+    ventana-finalizadas: ${RECONCILIACION_VENTANA_FINALIZADAS:30d}
 
 springdoc:
   api-docs:
