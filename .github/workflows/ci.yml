@@ -105,7 +105,7 @@ jobs:
       - name: Run Flyway & PostgreSQL 17 integration suite (*IT)
         run: >-
           ./mvnw $MAVEN_ARGS_CI verify -Pintegration-tests
-          -Dsurefire.skip=true -Djacoco.skip=true -Dcheckstyle.skip=true -Dspotbugs.skip=true
+          -Djacoco.skip=true -Dcheckstyle.skip=true -Dspotbugs.skip=true
 
   e2e-demo:
     name: E2E Smoke Suite (Docker Compose + Keycloak + WireMock)

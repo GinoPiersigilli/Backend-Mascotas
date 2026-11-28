@@ -461,6 +461,7 @@
           "name" : "id",
           "required" : true,
           "schema" : {
+            "exclusiveMinimum" : 0,
             "format" : "int64",
             "type" : "integer"
           }

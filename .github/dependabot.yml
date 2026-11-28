@@ -40,9 +40,9 @@ updates:
       - docker
     ignore:
       - dependency-name: "eclipse-temurin"
-        update-types: ["version-update:semver-major"]
+        versions: [">= 22"]
       - dependency-name: "maven"
-        versions: ["*-eclipse-temurin-22*", "*-eclipse-temurin-23*", "*-eclipse-temurin-24*", "*-eclipse-temurin-25*", "*-eclipse-temurin-26*"]
+        versions: ["*-eclipse-temurin-22*", "*-eclipse-temurin-23*", "*-eclipse-temurin-24*", "*-eclipse-temurin-25*", "*-eclipse-temurin-26*", "*-eclipse-temurin-27*", "*-eclipse-temurin-28*", "*-eclipse-temurin-29*"]
 
   - package-ecosystem: docker
     directory: "/ms-adopciones"
@@ -54,9 +54,9 @@ updates:
       - docker
     ignore:
       - dependency-name: "eclipse-temurin"
-        update-types: ["version-update:semver-major"]
+        versions: [">= 22"]
       - dependency-name: "maven"
-        versions: ["*-eclipse-temurin-22*", "*-eclipse-temurin-23*", "*-eclipse-temurin-24*", "*-eclipse-temurin-25*", "*-eclipse-temurin-26*"]
+        versions: ["*-eclipse-temurin-22*", "*-eclipse-temurin-23*", "*-eclipse-temurin-24*", "*-eclipse-temurin-25*", "*-eclipse-temurin-26*", "*-eclipse-temurin-27*", "*-eclipse-temurin-28*", "*-eclipse-temurin-29*"]
 
   - package-ecosystem: docker
     directory: "/ms-donaciones"
@@ -68,9 +68,9 @@ updates:
       - docker
     ignore:
       - dependency-name: "eclipse-temurin"
-        update-types: ["version-update:semver-major"]
+        versions: [">= 22"]
       - dependency-name: "maven"
-        versions: ["*-eclipse-temurin-22*", "*-eclipse-temurin-23*", "*-eclipse-temurin-24*", "*-eclipse-temurin-25*", "*-eclipse-temurin-26*"]
+        versions: ["*-eclipse-temurin-22*", "*-eclipse-temurin-23*", "*-eclipse-temurin-24*", "*-eclipse-temurin-25*", "*-eclipse-temurin-26*", "*-eclipse-temurin-27*", "*-eclipse-temurin-28*", "*-eclipse-temurin-29*"]
 
   - package-ecosystem: docker
     directory: "/gateway"
@@ -82,6 +82,6 @@ updates:
       - docker
     ignore:
       - dependency-name: "eclipse-temurin"
-        update-types: ["version-update:semver-major"]
+        versions: [">= 22"]
       - dependency-name: "maven"
-        versions: ["*-eclipse-temurin-22*", "*-eclipse-temurin-23*", "*-eclipse-temurin-24*", "*-eclipse-temurin-25*", "*-eclipse-temurin-26*"]
+        versions: ["*-eclipse-temurin-22*", "*-eclipse-temurin-23*", "*-eclipse-temurin-24*", "*-eclipse-temurin-25*", "*-eclipse-temurin-26*", "*-eclipse-temurin-27*", "*-eclipse-temurin-28*", "*-eclipse-temurin-29*"]

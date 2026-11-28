@@ -15,6 +15,9 @@
         <module name="IllegalImport">
             <property name="illegalPkgs" value="sun, lombok"/>
         </module>
+        <module name="IllegalToken">
+            <property name="tokens" value="LITERAL_SYNCHRONIZED"/>
+        </module>
         <module name="OneStatementPerLine"/>
         <module name="NeedBraces"/>
         <module name="EmptyBlock">

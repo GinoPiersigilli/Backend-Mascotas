@@ -49,9 +49,9 @@ class FlywayMigrationIT {
     @Test
     void migracionInicialValidaEntidadesYRestriccionesUnicas() {
         Integer migraciones = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM adopciones.flyway_schema_history WHERE version IN ('1', '2', '3') AND success = true",
+                "SELECT COUNT(*) FROM adopciones.flyway_schema_history WHERE version IN ('1', '2', '3', '4') AND success = true",
                 Integer.class);
-        assertThat(migraciones).isEqualTo(3);
+        assertThat(migraciones).isEqualTo(4);
 
         Integer tablaShedlock = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'adopciones' AND table_name = 'shedlock'",

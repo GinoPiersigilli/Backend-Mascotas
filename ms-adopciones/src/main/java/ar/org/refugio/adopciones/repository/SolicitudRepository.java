@@ -51,6 +51,17 @@ public interface SolicitudRepository extends JpaRepository<Solicitud, Long> {
 
     List<Solicitud> findByEstadoAndFechaControlAfterOrderByIdAsc(EstadoSolicitud estado, LocalDateTime desde);
 
+    /** F3: solicitudes terminales recientes (CANCELADA, RECHAZADA, REVERTIDA) con actividad dentro de la ventana. */
+    @Query("""
+            select distinct s from Solicitud s
+            join s.eventos e
+            where s.estado in :estados and e.fecha > :desde
+            order by s.id asc
+            """)
+    List<Solicitud> findRecientesPorEstados(
+            @Param("estados") Collection<EstadoSolicitud> estados,
+            @Param("desde") LocalDateTime desde);
+
     /** F4: agregacion de cantidad por estado sin hidratar entidades. */
     @Query("select s.estado, count(s) from Solicitud s group by s.estado")
     List<Object[]> contarPorEstado();

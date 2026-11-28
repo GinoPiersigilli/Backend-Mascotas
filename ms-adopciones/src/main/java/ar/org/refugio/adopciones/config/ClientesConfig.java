@@ -1,5 +1,7 @@
 package ar.org.refugio.adopciones.config;
 
+import io.github.resilience4j.bulkhead.Bulkhead;
+import io.github.resilience4j.bulkhead.BulkheadConfig;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 import io.github.resilience4j.retry.Retry;
@@ -65,6 +67,18 @@ public class ClientesConfig {
         return retry;
     }
 
+    private static Bulkhead crearBulkhead(String nombre, IntegracionesProperties.Bulkhead cfg) {
+        BulkheadConfig config = BulkheadConfig.custom()
+                .maxConcurrentCalls(cfg.maxConcurrentCalls())
+                .maxWaitDuration(cfg.maxWaitDuration())
+                .build();
+        Bulkhead bulkhead = Bulkhead.of(nombre, config);
+        bulkhead.getEventPublisher().onCallRejected(ev ->
+                log.warn("Bulkhead '{}': llamada rechazada por limite de concurrencia ({})",
+                        nombre, cfg.maxConcurrentCalls()));
+        return bulkhead;
+    }
+
     @Bean
     Clock clock() {
         return Clock.systemDefaultZone();
@@ -88,7 +102,10 @@ public class ClientesConfig {
                 // reenvia el X-Correlation-ID para seguir la operacion entre servicios
                 .requestInterceptor(new CorrelationIdInterceptor())
                 .build();
-        return new AnimalesClient(restClient, tokenProvider, crearCircuito("animales", cfg.circuitBreaker()));
+        return new AnimalesClient(restClient, tokenProvider,
+                crearCircuito("animales", cfg.circuitBreaker()),
+                crearReintento("animales", cfg.retry()),
+                crearBulkhead("animales", cfg.bulkhead()));
     }
 
     @Bean

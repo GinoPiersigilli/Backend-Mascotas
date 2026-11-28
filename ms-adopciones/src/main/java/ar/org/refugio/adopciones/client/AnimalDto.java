@@ -13,5 +13,11 @@ public record AnimalDto(
         EstadoAnimal estado,
         boolean aptoNinios,
         boolean aptoOtrosAnimales,
-        boolean requiereEspacioExterior) {
+        boolean requiereEspacioExterior,
+        Long solicitudActivaId) {
+
+    public AnimalDto(Long id, String nombre, EstadoAnimal estado,
+                     boolean aptoNinios, boolean aptoOtrosAnimales, boolean requiereEspacioExterior) {
+        this(id, nombre, estado, aptoNinios, aptoOtrosAnimales, requiereEspacioExterior, null);
+    }
 }

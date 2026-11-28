@@ -6,6 +6,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import ar.org.refugio.animales.dto.AnimalInternoResponse;
 import ar.org.refugio.animales.dto.AnimalRequest;
 import ar.org.refugio.animales.dto.AnimalResponse;
 import ar.org.refugio.animales.model.Animal;
@@ -78,6 +79,16 @@ public class AnimalService {
     @Transactional(readOnly = true)
     public AnimalResponse obtener(Long id) {
         return AnimalResponse.desde(buscar(id));
+    }
+
+    @Transactional(readOnly = true)
+    public List<AnimalInternoResponse> obtenerPorIds(List<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return List.of();
+        }
+        return repository.findAllById(ids).stream()
+                .map(AnimalInternoResponse::desde)
+                .toList();
     }
 
     @Transactional

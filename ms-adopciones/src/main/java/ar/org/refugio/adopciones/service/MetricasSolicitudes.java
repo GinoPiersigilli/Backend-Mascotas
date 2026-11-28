@@ -14,6 +14,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.EnumMap;
 import java.util.Map;
+import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * Expone en Micrometer/Prometheus la cantidad actual de solicitudes agrupadas por estado
@@ -34,6 +35,7 @@ public class MetricasSolicitudes {
     private final SolicitudRepository solicitudRepository;
     private final Clock clock;
     private final Duration cacheTtl;
+    private final ReentrantLock lock = new ReentrantLock();
     private volatile Snapshot snapshot;
 
     public MetricasSolicitudes(SolicitudRepository solicitudRepository, MeterRegistry meterRegistry,
@@ -64,7 +66,8 @@ public class MetricasSolicitudes {
         if (actual != null && !cacheTtl.isZero() && !ahora.isAfter(actual.validoHasta())) {
             return actual.conteos();
         }
-        synchronized (this) {
+        lock.lock();
+        try {
             actual = snapshot;
             ahora = clock.instant();
             if (actual != null && !cacheTtl.isZero() && !ahora.isAfter(actual.validoHasta())) {
@@ -84,6 +87,8 @@ public class MetricasSolicitudes {
                 log.warn("No se pudo actualizar el gauge de solicitudes por estado: {}", e.getMessage());
                 return null;
             }
+        } finally {
+            lock.unlock();
         }
     }
 }
