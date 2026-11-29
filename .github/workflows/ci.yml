@@ -15,6 +15,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
   MAVEN_ARGS_CI: -B -ntp -Daether.connector.http.retryHandler.count=5 -Dhttp.keepAlive=false
 
 jobs:
