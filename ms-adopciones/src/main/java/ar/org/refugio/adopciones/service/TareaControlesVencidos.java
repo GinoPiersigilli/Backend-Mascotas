@@ -6,12 +6,14 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.UUID;
 
 /**
  * Tarea programada (F1): detecta solicitudes EN_ADAPTACION cuyo control final (R-11) ya vencio
@@ -46,21 +48,24 @@ public class TareaControlesVencidos {
             fixedDelayString = "${adopciones.tareas.controles-intervalo-ms:300000}")
     @SchedulerLock(name = "alertarControlesVencidos", lockAtLeastFor = "PT30S", lockAtMostFor = "PT4M")
     public void alertarControlesVencidos() {
-        List<Long> candidatas = solicitudService.buscarControlesVencidosSinAlertar();
-        int alertadas = 0;
-        for (Long id : candidatas) {
-            try {
-                if (solicitudService.alertarControlVencido(id)) {
-                    alertadas++;
-                    controlesAlertados.increment();
+        String cid = "job-controles-vencidos-" + UUID.randomUUID().toString().substring(0, 8);
+        try (MDC.MDCCloseable ignored = MDC.putCloseable("correlationId", cid)) {
+            List<Long> candidatas = solicitudService.buscarControlesVencidosSinAlertar();
+            int alertadas = 0;
+            for (Long id : candidatas) {
+                try {
+                    if (solicitudService.alertarControlVencido(id)) {
+                        alertadas++;
+                        controlesAlertados.increment();
+                    }
+                } catch (RuntimeException e) {
+                    controlesFallidos.increment();
+                    log.warn("No se pudo alertar control final vencido de la solicitud {} ({})", id, e.getMessage());
                 }
-            } catch (RuntimeException e) {
-                controlesFallidos.increment();
-                log.warn("No se pudo alertar control final vencido de la solicitud {} ({})", id, e.getMessage());
             }
-        }
-        if (!candidatas.isEmpty()) {
-            log.info("Controles finales vencidos: {} candidatas, {} alertadas", candidatas.size(), alertadas);
+            if (!candidatas.isEmpty()) {
+                log.info("Controles finales vencidos: {} candidatas, {} alertadas", candidatas.size(), alertadas);
+            }
         }
     }
 }

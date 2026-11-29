@@ -188,12 +188,25 @@ class AnimalesBulkheadIntegrationTest {
             assertThat(llegadasAAnimales.await(5, TimeUnit.SECONDS)).isTrue();
             Thread.sleep(150);
 
-            // Mientras ms-animales retiene las llamadas lentas, GET /api/solicitudes sigue respondiendo rapido
+            // Mientras ms-animales retiene las 6 mutaciones lentas en el Bulkhead, tanto las lecturas locales
+            // (GET /api/solicitudes) como el alta de una nueva solicitud que consulta AnimalesClient.obtener()
+            // responden rapido sin consumir permisos del Bulkhead de mutaciones ni agotar HikariCP
             long inicioGet = System.nanoTime();
             mvc.perform(get("/api/solicitudes").with(coordinador()))
                     .andExpect(status().isOk());
             long duracionGetMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - inicioGet);
             assertThat(duracionGetMs).isLessThan(1200L);
+
+            String nuevoAdoptante = "adop-bh-11";
+            mvc.perform(put("/api/adoptantes/me/perfil").with(adoptante(nuevoAdoptante))
+                            .contentType(MediaType.APPLICATION_JSON).content(PERFIL_OK))
+                    .andExpect(status().isOk());
+            long inicioPost = System.nanoTime();
+            mvc.perform(post("/api/solicitudes").with(adoptante(nuevoAdoptante))
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"animalId\":11}"))
+                    .andExpect(status().isCreated());
+            long duracionPostMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - inicioPost);
+            assertThat(duracionPostMs).isLessThan(1200L);
 
             List<Resultado> resultados = new ArrayList<>();
             for (Future<Resultado> f : futuros) {

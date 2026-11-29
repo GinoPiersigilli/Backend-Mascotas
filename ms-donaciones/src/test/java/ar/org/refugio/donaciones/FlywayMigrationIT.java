@@ -6,6 +6,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -16,6 +18,7 @@ import ar.org.refugio.donaciones.repository.DonacionRepository;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -69,5 +72,47 @@ class FlywayMigrationIT {
                 ahora, "idem-it-1", "hash-500");
         assertThatThrownBy(() -> donacionRepository.saveAndFlush(mismaClaveIdempotencia))
                 .isInstanceOf(DataIntegrityViolationException.class);
+
+        // Reserva en vuelo con link_pago NULL queda excluida del listado paginado sobre PostgreSQL 17
+        donacionRepository.saveAndFlush(new Donacion(
+                "ref-it-reserva", "donante-1", new BigDecimal("250.00"), null, null,
+                ahora, "idem-it-reserva", "hash-250"));
+        assertThat(donacionRepository.findByDonanteIdAndLinkPagoIsNotNull(
+                "donante-1", PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, "id"))).getContent())
+                .extracting(Donacion::getReferencia)
+                .containsExactly("ref-it-1");
+    }
+
+    @Test
+    void indiceCompuestoDePaginacionPorDonanteEvitaSortEnPostgres17() {
+        jdbcTemplate.execute("""
+                INSERT INTO donaciones.donacion (
+                    referencia, donante_id, monto, moneda, estado,
+                    fecha_creacion, fecha_actualizacion, preferencia_id, link_pago, version
+                )
+                SELECT
+                    'ref-bench-' || g,
+                    'donante-bench-' || (g % 200),
+                    1000.00, 'ARS', 'CONFIRMADA',
+                    TIMESTAMP '2026-01-01 00:00:00' + (g || ' minutes')::interval,
+                    TIMESTAMP '2026-01-01 00:05:00' + (g || ' minutes')::interval,
+                    'pref-' || g,
+                    'https://mp.test/checkout/' || g,
+                    0
+                FROM generate_series(1, 10000) AS g
+                """);
+        jdbcTemplate.execute("ANALYZE donaciones.donacion");
+
+        List<String> plan = jdbcTemplate.queryForList("""
+                EXPLAIN (ANALYZE, BUFFERS)
+                SELECT id, referencia, monto, estado
+                FROM donaciones.donacion
+                WHERE donante_id = 'donante-bench-7' AND link_pago IS NOT NULL
+                ORDER BY id DESC
+                LIMIT 10 OFFSET 0
+                """, String.class);
+        String textoPlan = String.join("\n", plan);
+        assertThat(textoPlan).contains("idx_donacion_donante_id_desc");
+        assertThat(textoPlan).doesNotContain("Sort Method");
     }
 }

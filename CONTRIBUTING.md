@@ -18,10 +18,10 @@ Gracias por tu interés en contribuir a este repositorio. Todo cambio debe prese
 # 1) Tests rápidos de unidad y reglas ArchUnit (~1 min)
 ./mvnw -B test -Dgroups=unit
 
-# 2) Verificación completa del reactor (Enforcer + 237 tests + Checkstyle + SpotBugs + JaCoCo)
+# 2) Verificación completa del reactor (Enforcer + 249 tests + Checkstyle + SpotBugs + JaCoCo)
 ./mvnw -B clean verify
 
-# 3) Integración contra PostgreSQL 17 real (Flyway V1..V3 + ddl-auto: validate)
+# 3) Integración contra PostgreSQL 17 real (6 ITs: Flyway V1..V5 + ddl-auto: validate + EXPLAIN)
 ./mvnw -B verify -Pintegration-tests
 
 # 4) Regenerar especificaciones OpenAPI versionadas en docs/openapi/*.json
@@ -44,7 +44,7 @@ El build falla en la fase `verify` si se incumple cualquiera de estas reglas:
    - El paquete `..model..` no depende de controladores, servicios, clientes HTTP ni DTOs.
    - Cero dependencias cruzadas entre microservicios; `gateway` no depende de `common`.
 3. **Calidad estática:** `0` violaciones de Checkstyle (`config/checkstyle/checkstyle.xml`) y `0` bugs en SpotBugs (`effort=Max`, `threshold=Medium`).
-4. **Cobertura mínima (JaCoCo):** `>= 80%` de líneas en cada paquete `*.model` y `*.service`, y `>= 85%` de líneas sobre el bundle aislado `common`.
+4. **Cobertura mínima (JaCoCo):** `>= 80%` de líneas en cada paquete `*.model` y `*.service`, `>= 80%` sobre el bundle `gateway`, y `>= 85%` de líneas sobre el bundle aislado `common`.
 5. **Evolución de esquemas y contratos:** cualquier cambio en base de datos requiere una nueva migración `V<N>__descripcion.sql` (nunca editar migraciones ya publicadas) y mantener retrocompatibilidad aditiva bajo `/api/**` ([ADR-19](docs/ADR.md#adr-19-política-de-versionado-de-la-api-rest-api)).
 
 ---

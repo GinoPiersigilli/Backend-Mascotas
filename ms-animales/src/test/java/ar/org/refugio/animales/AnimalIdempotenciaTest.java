@@ -84,6 +84,12 @@ class AnimalIdempotenciaTest {
                         .content("{\"nuevoEstado\":\"EN_ADAPTACION\",\"solicitudId\":99}"))
                 .andExpect(status().isConflict());
 
+        // 3b) Una llamada sin solicitudId tampoco puede apropiarse ni alterar un animal con adopcion activa -> 409
+        mvc.perform(put("/internal/animales/" + animalId + "/estado").with(servicio())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nuevoEstado\":\"EN_ADAPTACION\"}"))
+                .andExpect(status().isConflict());
+
         // 4) Liberacion a DISPONIBLE y reintento idempotente sobre DISPONIBLE
         mvc.perform(put("/internal/animales/" + animalId + "/estado").with(servicio())
                         .contentType(MediaType.APPLICATION_JSON)

@@ -21,9 +21,9 @@ import java.util.Locale;
  * {@code x-signature: ts=<timestamp>,v1=<hex_hmac_sha256>} sobre el manifiesto
  * {@code id:<data.id_lowercase>;request-id:<x-request-id>;ts:<ts>;}.
  *
- * Compara en tiempo constante ({@link MessageDigest#isEqual}), verifica que {@code ts} no sea
- * futuro ni mas antiguo que la ventana configurada (anti-replay) y rechaza por defecto si el
- * secreto no fue configurado ({@code MP_WEBHOOK_SECRET}).
+ * Compara en tiempo constante ({@link MessageDigest#isEqual}), verifica que {@code ts} no supere
+ * la tolerancia de desfase futuro ni sea mas antiguo que la ventana configurada (anti-replay) y
+ * rechaza por defecto si el secreto no fue configurado ({@code MP_WEBHOOK_SECRET}).
  */
 @Component
 public class VerificadorFirmaMercadoPago {
@@ -81,8 +81,11 @@ public class VerificadorFirmaMercadoPago {
             return false;
         }
         Instant ahora = Instant.now(clock);
-        if (fecha.isAfter(ahora)) {
+        if (fecha.isAfter(ahora.plus(props.mercadoPago().webhookMaxAdelanto()))) {
             return false;
+        }
+        if (fecha.isAfter(ahora)) {
+            return true;
         }
         Duration antiguedad = Duration.between(fecha, ahora);
         return antiguedad.compareTo(props.mercadoPago().webhookMaxAntiguedad()) <= 0;

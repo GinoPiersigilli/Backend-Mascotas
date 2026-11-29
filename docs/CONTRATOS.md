@@ -1,8 +1,6 @@
 # Contratos del backend — Adopción responsable de animales
 
-**Estado:** propuesta para aprobación del equipo. Una vez aprobado, **nadie cambia un contrato por su cuenta**: se propone el cambio en un Merge Request que revisen las personas afectadas.
-
-Lo marcado como **(a verificar)** no fue confirmado en documentación oficial y debe comprobarse antes de implementarlo.
+**Estado:** vigente (Versión 2 implementada). Todo cambio público bajo `/api/**` debe ser aditivo y registrarse en §0 y en `docs/openapi/*.json` ([ADR-19](ADR.md#adr-19-política-de-versionado-de-la-api-rest-api)).
 
 ## 0. Versión 2 — cambios incorporados durante la implementación
 
@@ -25,6 +23,7 @@ Registro de evoluciones aditivas y ajustes técnicos acordados sobre la versión
 | 13 | Encabezado opcional `Idempotency-Key` en `POST /api/donaciones` (`409` si se reutiliza con distinto monto) y `solicitudId` opcional en `PUT /internal/animales/{id}/estado` | Reintentos seguros sin duplicar preferencias de pago ni fallar en transiciones repetidas | 6, 8 |
 | 14 | Endpoints operativos aditivos: `POST /api/donaciones/webhooks/mercadopago` (firma HMAC-SHA256 `x-signature`), `GET /api/solicitudes/reportes` y `POST /api/solicitudes/reconciliacion` (`COORDINADOR`), filtro `?controlVencido=true` | Confirmación asíncrona de pagos, reconciliación de ADR-06 y visibilidad operativa | 7, 8 |
 | 15 | Normalización de coordenadas Maven (`ar.org.refugio`), módulo `common`, cliente OIDC local `adopciones-cli` y recursos Docker `refugio-*` (sin alterar ninguna ruta ni payload de `/api/**`) | Nomenclatura de dominio limpia y coherente en todo el repositorio (ADR-27) | 1, 2, 3, 10, 12 |
+| 16 | Endpoint interno en lote `GET /internal/animales?ids=1,2,...` (hasta `100` IDs, rol `SERVICIO`) | Permite a `ReconciliadorAdopciones` consultar animales en `O(ceil(N/100))` llamadas HTTP (ADR-30) | 6.2 |
 
 ---
 
@@ -105,7 +104,7 @@ Tokens de `adoptante1` o `coordinador1`: para usuarios. Token de `adopciones-ser
 
 ### 3.4 Punto técnico conocido: el emisor del token
 
-El emisor (`iss`) que Keycloak escribe en el token depende de la URL con la que se lo consultó. Postman lo consulta como `localhost:8180`, pero los servicios dentro de Docker lo ven como `keycloak:8080`. Si no se alinea, **todos los tokens serán rechazados**. Es una de las primeras cosas que se prueban el día 1 (decodificar un token y comparar su `iss`). Responsables: Virginia y Roberta.
+El emisor (`iss`) que Keycloak escribe en el token depende de la URL con la que se lo consultó. Postman lo consulta como `localhost:8180`, pero los servicios dentro de Docker lo ven como `keycloak:8080`. Si no se alinea, **todos los tokens serán rechazados**.
 
 **Solución implementada (v2):**
 1. Keycloak arranca con `KC_HOSTNAME=http://localhost:8180`: todos los tokens llevan `iss=http://localhost:8180/realms/adopciones`, aunque se pidan por `keycloak:8080` (como hace ms-adopciones).
@@ -181,8 +180,9 @@ Los servicios usan el manejador global del JAR (`@RestControllerAdvice`). Un ser
 
 | Método y ruta | Cuerpo | Respuesta |
 |---|---|---|
+| `GET /internal/animales?ids=1,2,...` | — | 200 lista de `AnimalInternoResponse` (1 a 100 IDs; los IDs inexistentes se omiten) / 400 |
 | `GET /internal/animales/{id}` | — | 200 `AnimalResponse` (estado y aptitudes) / 404 |
-| `PUT /internal/animales/{id}/estado` | `{ "nuevoEstado": "RESERVADO" }` | 200 `AnimalResponse` / 404 / 409 si la transición no es válida |
+| `PUT /internal/animales/{id}/estado` | `{ "nuevoEstado": "RESERVADO", "solicitudId": 42 }` (`solicitudId` opcional para idempotencia) | 200 `AnimalResponse` / 404 / 409 si la transición no es válida o pertenece a otra solicitud |
 
 ### 6.3 Transiciones que Animales acepta por la API interna
 
@@ -222,7 +222,7 @@ Cualquier otra transición devuelve 409. Si el Coordinador quiere dejar al anima
 |---|---|---|---|
 | `PUT /api/adoptantes/me/perfil` | ADOPTANTE | `PerfilRequest` | 200 `PerfilResponse` |
 | `GET /api/adoptantes/me/perfil` | ADOPTANTE | — | 200 / 404 si no lo completó |
-| `POST /api/solicitudes` | ADOPTANTE | `{ "animalId": 7 }` | 201 `SolicitudResponse`. 409 por R-01, R-02, R-03 o R-04. 503 si Animales no responde |
+| `POST /api/solicitudes` | ADOPTANTE | `{ "animalId": 7 }` | 201 `SolicitudResponse` (`PENDIENTE`, o `RECHAZADA` con motivo si incumple R-04; ver §0). 409 por R-01, R-02 o R-03. 503 si Animales no responde |
 | `GET /api/solicitudes?estado=&page=0&size=50` | ADOPTANTE (las suyas) / COORDINADOR (todas) | — | 200 lista + header `X-Total-Count` (orden `id DESC`; `page >= 0`, `1 <= size <= 100`) |
 | `GET /api/solicitudes/{id}` | Dueño o COORDINADOR | — | 200 / 403 / 404 |
 | `POST /api/solicitudes/{id}/cancelar` | ADOPTANTE dueño | — | 200 / 409 si no está PENDIENTE |
@@ -348,10 +348,9 @@ Se definen en un archivo `.env` local que **no se versiona**. Se versiona `.env.
 
 ---
 
-## 15. Pendientes de este documento
+## 15. Estado de validaciones externas y automatismos
 
-1. ~~Solución del emisor del token (sección 3.4).~~ Resuelto (ver 3.4).
-2. ~~Versión de springdoc.~~ Resuelto: 2.8.17.
-3. Georef **verificado** contra la API real el 27/10/2026: `GET {base}/direcciones?direccion=&provincia=&localidad=&max=1`, se toma `direcciones[0].ubicacion.lat/lon`; sin resultados devuelve `cantidad: 0`; falta de `direccion` → 400. Mercado Pago **según documentación oficial**: `POST /checkout/preferences` (items con `title`, `quantity`, `unit_price`, `currency_id`; `external_reference`) devuelve `id` e `init_point`; `GET /v1/payments/search?external_reference=` devuelve `results[].status` (`approved` = acreditado). Con la cuenta vendedora de prueba el token empieza con `APP_USR`. Montos mínimos y límites de uso del proveedor: **siguen sin verificar**.
-4. Plazos vencidos: los resuelve la tarea programada (`TareaVencimientos`) y también el intento de confirmar una entrega fuera de plazo.
-5. Confirmación final de este documento por los cinco integrantes.
+1. Emisor del token (sección 3.4): resuelto con `KC_HOSTNAME` público y descarga interna de JWKS (`jwk-set-uri`).
+2. Versión de springdoc: resuelta en `2.8.17` (compatible con Spring Boot 3.5.x).
+3. Georef verificado contra la API real y simulado en `infra/wiremock`: `GET {base}/direcciones?direccion=&provincia=&localidad=&max=1`, se toma `direcciones[0].ubicacion.lat/lon`; sin resultados devuelve `cantidad: 0`; falta de `direccion` → 400. Mercado Pago implementado según especificación oficial (`POST /checkout/preferences`, `GET /v1/payments/search?external_reference=`, `GET /v1/payments/{id}` y webhook `x-signature` HMAC-SHA256).
+4. Plazos y conciliaciones: `TareaVencimientos` (R-09), `TareaControlesVencidos` (alertas R-11), `TareaReconciliacionAdopciones` (ADR-06/30) y `TareaReconciliacionDonaciones` (D-02/D-03), coordinadas con ShedLock sobre JDBC.

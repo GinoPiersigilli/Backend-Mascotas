@@ -42,7 +42,7 @@ public class GatewayErrorHandler implements WebExceptionHandler {
     public Mono<Void> handle(ServerWebExchange exchange, Throwable ex) {
         String correlationId = exchange.getAttributeOrDefault(CorrelationIdGlobalFilter.ATTR, "-");
         try (MDC.MDCCloseable ignored = MDC.putCloseable(CorrelationIdGlobalFilter.MDC_KEY, correlationId)) {
-            if (esCausadoPor(ex, DataBufferLimitException.class)) {
+            if (esPayloadDemasiadoGrande(ex)) {
                 log.warn("Cuerpo demasiado grande para {}: {}", exchange.getRequest().getPath(), ex.getMessage());
                 return errorWriter.escribir(exchange, HttpStatus.PAYLOAD_TOO_LARGE,
                         JsonErrorWriter.descripcion(HttpStatus.PAYLOAD_TOO_LARGE),
@@ -81,6 +81,19 @@ public class GatewayErrorHandler implements WebExceptionHandler {
                     JsonErrorWriter.descripcion(HttpStatus.INTERNAL_SERVER_ERROR),
                     "Error interno del Gateway");
         }
+    }
+
+    private static boolean esPayloadDemasiadoGrande(Throwable ex) {
+        if (esCausadoPor(ex, DataBufferLimitException.class)) {
+            return true;
+        }
+        for (Throwable t = ex; t != null; t = (t.getCause() == t ? null : t.getCause())) {
+            if (t instanceof ResponseStatusException rse
+                    && rse.getStatusCode().value() == HttpStatus.PAYLOAD_TOO_LARGE.value()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean esCausadoPor(Throwable ex, Class<? extends Throwable> tipo) {

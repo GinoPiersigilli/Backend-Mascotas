@@ -94,10 +94,9 @@ fuente externa, de transiciones de estado validadas en dos lugares y de plazos.
 | 1 | R-04: CONTRATOS §7 dice 409; el dominio dice “la solicitud queda RECHAZADA con motivo” | Se sigue el dominio: 201 con `estado: RECHAZADA` (traza). Registrado en CONTRATOS §0 |
 | 2 | CONTRATOS fija Boot 3.5.0; existen parches 3.5.x | Se usa 3.5.16 (la propia regla del contrato lo permite) |
 | 3 | springdoc 2.5.0 y Lombok vs. compatibilidad con Spring Boot 3.5 / JDK 21+ | springdoc 2.8.17 (compatible con Boot 3.5). Sin Lombok: records para DTO y getters explícitos (sin procesador de anotaciones, compila con cualquier JDK ≥ 21). Ver ADR-12 |
-| 4 | El dominio dice que la tarea programada vigila R-09 **y R-11** | No hay estado de “control vencido” definido. Se implementa R-09; R-11 vencido queda como consulta. Documentado como limitación |
+| 4 | El dominio menciona vigilancia automática de R-09 **y R-11** sin definir un estado de “control vencido” | R-09 cancela automáticamente (`TareaVencimientos`); para R-11 se incorporó `TareaControlesVencidos`, que registra una alerta única en el historial sin mutar el estado, junto al filtro `?controlVencido=true` para el Coordinador (ADR-21) |
 | 5 | R-09 “el Coordinador podría extender el plazo una vez (a validar)” | No implementado (no validado) |
 | 6 | OpenAPI/Swagger documentado vs. exposición sin token solo en desarrollo | Swagger está permitido a nivel servicio, que no se publica en modo producción; además `SWAGGER_ENABLED` lo apaga |
-| 7 | Entorno: el JDK local es 27 y no hay *daemon* de Docker | Se compila con `--release 21`; las imágenes usan Temurin 21. Docker Compose no pudo ejecutarse aquí (ver AUDITORÍA) |
 
 ## A.7 Arquitectura, tecnologías y alternativas
 

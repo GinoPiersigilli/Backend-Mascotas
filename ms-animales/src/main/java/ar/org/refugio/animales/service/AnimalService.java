@@ -47,21 +47,6 @@ public class AnimalService {
     }
 
     @Transactional(readOnly = true)
-    public List<AnimalResponse> listar(EstadoAnimal estado, Especie especie) {
-        List<Animal> animales;
-        if (estado != null && especie != null) {
-            animales = repository.findByEstadoAndEspecieOrderByIdAsc(estado, especie);
-        } else if (estado != null) {
-            animales = repository.findByEstadoOrderByIdAsc(estado);
-        } else if (especie != null) {
-            animales = repository.findByEspecieOrderByIdAsc(especie);
-        } else {
-            animales = repository.findAllByOrderByIdAsc();
-        }
-        return animales.stream().map(AnimalResponse::desde).toList();
-    }
-
-    @Transactional(readOnly = true)
     public Page<AnimalResponse> listar(EstadoAnimal estado, Especie especie, Pageable pageable) {
         Page<Animal> pagina;
         if (estado != null && especie != null) {

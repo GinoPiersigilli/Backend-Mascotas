@@ -2,64 +2,65 @@
 !include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Container.puml
 
 LAYOUT_WITH_LEGEND()
-title C2 - Diagrama de Contenedores: Sistema de Adopción Responsable (implementado, docker-compose.yml)
+title C2 - Diagrama de Contenedores: Sistema de Adopcion Responsable (docker-compose.yml)
 
-AddElementTag("lib", $bgColor="#EEEEEE", $fontColor="#333333", $borderColor="#777777", $borderStyle=DashedLine(), $legendText="Librería Maven (no desplegable)")
-AddRelTag("seguridad", $lineColor="#B22222", $textColor="#B22222", $lineStyle=DashedLine(), $legendText="Autenticación / seguridad")
-AddRelTag("dependencia", $lineColor="#777777", $textColor="#777777", $lineStyle=DashedLine(), $legendText="Dependencia Maven (compilación)")
-AddRelTag("colaboracion", $lineColor="#1B7A1B", $textColor="#1B7A1B", $legendText="Colaboración funcional entre servicios")
+AddElementTag("lib", $bgColor="#EEEEEE", $fontColor="#333333", $borderColor="#777777", $borderStyle=DashedLine(), $legendText="Libreria Maven (no desplegable)")
+AddRelTag("seguridad", $lineColor="#B22222", $textColor="#B22222", $lineStyle=DashedLine(), $legendText="Autenticacion / seguridad")
+AddRelTag("dependencia", $lineColor="#777777", $textColor="#777777", $lineStyle=DashedLine(), $legendText="Dependencia Maven (compilacion)")
+AddRelTag("colaboracion", $lineColor="#1B7A1B", $textColor="#1B7A1B", $legendText="Colaboracion funcional entre servicios")
 
 Person(adoptante, "Adoptante", "Solicita adopciones, dona y consulta su estado.")
-Person(coordinador, "Coordinador", "Gestiona animales, decide sobre solicitudes, entregas y controles, y consulta donaciones.")
+Person(coordinador, "Coordinador", "Gestiona animales, decide sobre solicitudes, entregas, controles, reportes y reconciliacion.")
 
-System_Ext(georef, "API Georef", "API pública REST (apis.datos.gob.ar). GET /direcciones: latitud y longitud de un domicilio.")
-System_Ext(mercadopago, "Mercado Pago", "API REST de pagos. POST /checkout/preferences y GET /v1/payments/search. Aloja la página donde paga el donante.")
+System_Ext(georef, "API Georef", "API publica REST (apis.datos.gob.ar). GET /direcciones: coordenadas del domicilio (R-06).")
+System_Ext(mercadopago, "Mercado Pago", "API REST de pagos y emisor de webhooks firmados (POST /checkout/preferences, GET /v1/payments/*, x-signature HMAC-SHA256).")
 
-System_Boundary(sistema, "Sistema de Adopción Responsable (red Docker refugio-net)") {
+System_Boundary(sistema, "Sistema de Adopcion Responsable (red Docker refugio-net)") {
 
-    Container(gateway, "API Gateway", "Java 21, Spring Cloud Gateway (WebFlux), Spring Security", "Única entrada. Security Filter: valida el JWT y exige rol ADOPTANTE o COORDINADOR en /api/~*~*. Enruta sin reescribir rutas, no publica /internal/~*~*, genera X-Correlation-ID y traduce caídas internas a 503.")
+    Container(gateway, "API Gateway", "Java 21, Spring Cloud Gateway (WebFlux), Spring Security", "Unica entrada (:8080). Valida JWT (iss, exp skew 30s, azp), aplica CORS/headers y tope 413, enruta /api/** (incluyendo webhook MP publico POST), bloquea /internal/** y genera X-Correlation-ID.")
 
-    Container(animales, "ms-animales", "Java 21, Spring Boot 3.5, Spring Security", "Dueño del animal y de su estado (DISPONIBLE, RESERVADO, EN_ADAPTACION, ADOPTADO, NO_DISPONIBLE). Rechaza transiciones inválidas (R-13). API pública y API interna (rol SERVICIO).")
+    Container(animales, "ms-animales", "Java 21, Spring Boot 3.5, Flyway", "Duenio del catalogo y maquina de estados del animal (R-13, @Version). API publica y API interna idempotente por solicitudId y en lote (rol SERVICIO).")
 
-    Container(adopciones, "ms-adopciones", "Java 21, Spring Boot 3.5, Spring Security", "Dueño del proceso: perfiles, solicitudes, evaluación R-01 a R-08, entrega y seguimiento R-09 a R-12, historial. Tarea programada de vencimientos.")
+    Container(adopciones, "ms-adopciones", "Java 21, Spring Boot 3.5, Resilience4j, ShedLock, Flyway", "Perfiles, solicitudes, evaluacion R-01..R-08, entrega/seguimiento R-09..R-12, reportes y tareas ShedLock (vencimientos, alertas R-11 y ReconciliadorAdopciones).")
 
-    Container(donaciones, "ms-donaciones", "Java 21, Spring Boot 3.5, Spring Security", "Dueño de las donaciones (D-01 a D-04). Crea el cobro y confirma la acreditación consultando al proveedor.")
+    Container(donaciones, "ms-donaciones", "Java 21, Spring Boot 3.5, Resilience4j, ShedLock, Flyway", "Donaciones D-01..D-04 con Idempotency-Key (reserva + TTL), verificacion HMAC-SHA256 de webhooks, reconciliacion ShedLock y consulta bajo demanda.")
 
-    Container(common, "common", "JAR Maven 1.0.0-SNAPSHOT", "Formato único de error, excepciones, manejador global, conversor de roles de Keycloak, 401/403 en JSON, configuración base de Resource Server y correlación. Se instala en .m2; no se despliega.", $tags="lib")
+    Container(common, "common", "JAR Maven 1.0.0-SNAPSHOT", "ErrorResponse, GlobalExceptionHandler, manejadores JSON 401/403, JwtTokenValidators, KeycloakRoleConverter y correlacion Servlet/RestClient.", $tags="lib")
 
-    Container(keycloak, "Keycloak", "Keycloak 26 (OIDC)", "Identity Provider. Realm 'adopciones' importado al arrancar. Emite JWT con iss fijo (KC_HOSTNAME) y realm_access.roles. Parte del despliegue.")
+    Container(keycloak, "Keycloak", "Keycloak 26.8 (OIDC)", "Identity Provider (:8180). Realm 'adopciones' importado al arrancar (adopciones-pkce, adopciones-service, adopciones-cli demo).")
 
-    ContainerDb(kcdb, "keycloak-db", "PostgreSQL 17 (instancia propia)", "Realm, usuarios y roles. Separada de los datos de negocio.")
+    ContainerDb(kcdb, "keycloak-db", "PostgreSQL 17 (instancia propia)", "Realm, clientes, usuarios y roles. Separada de los datos de negocio.")
 
-    ContainerDb(db, "postgres (negocio)", "PostgreSQL 17", "Base 'refugio' con un esquema y un usuario por servicio: animales, adopciones, donaciones.")
+    ContainerDb(db, "postgres (negocio)", "PostgreSQL 17", "Base 'refugio' con aislamiento por esquema y usuario (animales, adopciones, donaciones) + tablas shedlock.")
 }
 
-Rel(adoptante, keycloak, "Obtiene un token JWT", "OIDC / HTTP", $tags="seguridad")
-Rel(coordinador, keycloak, "Obtiene un token JWT", "OIDC / HTTP", $tags="seguridad")
-Rel(adoptante, gateway, "Invoca la API con el JWT", "HTTP / REST JSON")
-Rel(coordinador, gateway, "Invoca la API con el JWT", "HTTP / REST JSON")
-Rel(adoptante, mercadopago, "Paga la donación", "HTTPS (navegador)")
+Rel(adoptante, keycloak, "Obtiene token JWT", "OIDC / HTTP", $tags="seguridad")
+Rel(coordinador, keycloak, "Obtiene token JWT", "OIDC / HTTP", $tags="seguridad")
+Rel(adoptante, gateway, "Invoca /api/** con JWT (+ Idempotency-Key)", "HTTP / REST JSON")
+Rel(coordinador, gateway, "Invoca /api/** con JWT", "HTTP / REST JSON")
+Rel(adoptante, mercadopago, "Paga la donacion", "HTTPS (Checkout Pro)")
+Rel(mercadopago, gateway, "Notifica pagos (POST /api/donaciones/webhooks/mercadopago)", "HTTPS / x-signature HMAC-SHA256", $tags="seguridad")
 
-Rel(gateway, keycloak, "Descarga claves públicas para validar el JWT", "HTTP / JWKS", $tags="seguridad")
+Rel(gateway, keycloak, "Descarga JWKS", "HTTP / JWKS", $tags="seguridad")
 Rel(gateway, animales, "/api/animales/**", "HTTP / REST JSON")
-Rel(gateway, adopciones, "/api/adoptantes/~*~*, /api/solicitudes/~*~*", "HTTP / REST JSON")
+Rel(gateway, adopciones, "/api/adoptantes/**, /api/solicitudes/**", "HTTP / REST JSON")
 Rel(gateway, donaciones, "/api/donaciones/**", "HTTP / REST JSON")
 
-Rel(adopciones, animales, "Consulta estado y aptitudes; pide RESERVADO, EN_ADAPTACION, ADOPTADO o DISPONIBLE (/internal/animales, token de servicio)", "HTTP / REST JSON", $tags="colaboracion")
-Rel(adopciones, georef, "Coordenadas del domicilio del postulante (R-06)", "HTTPS / GET /direcciones")
-Rel(donaciones, mercadopago, "Crea cobros y consulta pagos por external_reference", "HTTPS / REST JSON")
+Rel(adopciones, animales, "GET /internal/animales/{id}, ?ids=... y PUT estado con solicitudId (CB, Retry GET, Bulkhead PUT)", "HTTP / JWT ROLE_SERVICIO", $tags="colaboracion")
+Rel(adopciones, georef, "Coordenadas del domicilio (CB + Retry)", "HTTPS / GET /direcciones")
+Rel(donaciones, mercadopago, "Crea preferencias (CB) y consulta pagos (CB + Retry)", "HTTPS / REST JSON")
 
-Rel(animales, keycloak, "Valida el JWT (JWKS)", "HTTP", $tags="seguridad")
-Rel(adopciones, keycloak, "Valida el JWT y obtiene el token de servicio", "HTTP / JWKS, client credentials", $tags="seguridad")
-Rel(donaciones, keycloak, "Valida el JWT (JWKS)", "HTTP", $tags="seguridad")
+Rel(animales, keycloak, "Valida JWT (JWKS)", "HTTP", $tags="seguridad")
+Rel(adopciones, keycloak, "Valida JWT y pide token client_credentials", "HTTP / JWKS + OIDC", $tags="seguridad")
+Rel(donaciones, keycloak, "Valida JWT (JWKS)", "HTTP", $tags="seguridad")
 
-Rel(animales, db, "Lee y escribe (esquema animales)", "JDBC")
-Rel(adopciones, db, "Lee y escribe (esquema adopciones)", "JDBC")
-Rel(donaciones, db, "Lee y escribe (esquema donaciones)", "JDBC")
-Rel(keycloak, kcdb, "Persiste realm, usuarios y roles", "JDBC")
+Rel(animales, db, "Esquema animales (animales_user)", "JDBC")
+Rel(adopciones, db, "Esquema adopciones + shedlock (adopciones_user)", "JDBC")
+Rel(donaciones, db, "Esquema donaciones + shedlock (donaciones_user)", "JDBC")
+Rel(keycloak, kcdb, "Persiste identidad OIDC", "JDBC")
 
-Rel(animales, common, "Depende de", "dependencia Maven", $tags="dependencia")
-Rel(adopciones, common, "Depende de", "dependencia Maven", $tags="dependencia")
-Rel(donaciones, common, "Depende de", "dependencia Maven", $tags="dependencia")
+Rel(animales, common, "Usa", "Maven", $tags="dependencia")
+Rel(adopciones, common, "Usa", "Maven", $tags="dependencia")
+Rel(donaciones, common, "Usa", "Maven", $tags="dependencia")
 
 @enduml

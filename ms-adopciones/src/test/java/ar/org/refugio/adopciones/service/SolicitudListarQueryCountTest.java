@@ -8,6 +8,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestPropertySource;
 import ar.org.refugio.adopciones.dto.SolicitudResponse;
@@ -81,9 +84,11 @@ class SolicitudListarQueryCountTest {
 
     private long medirQueriesAlListar(Statistics stats, int esperadas) {
         stats.clear();
-        List<SolicitudResponse> resultado = solicitudService.listar(new Usuario("coordinador-1", true), null);
-        assertThat(resultado).hasSize(esperadas);
-        assertThat(resultado).allSatisfy(r -> assertThat(r.observaciones()).hasSize(2));
+        Page<SolicitudResponse> pagina = solicitudService.listar(
+                new Usuario("coordinador-1", true), null, null,
+                PageRequest.of(0, 50, Sort.by(Sort.Direction.DESC, "id")));
+        assertThat(pagina.getContent()).hasSize(esperadas);
+        assertThat(pagina.getContent()).allSatisfy(r -> assertThat(r.observaciones()).hasSize(2));
         return stats.getPrepareStatementCount();
     }
 }

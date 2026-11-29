@@ -46,6 +46,8 @@ donaciones:
     # Secreto HMAC-SHA256 del panel de Webhooks de Mercado Pago (x-signature). Nunca se versiona.
     webhook-secret: ${MP_WEBHOOK_SECRET:sin-configurar}
     webhook-max-antiguedad: ${MP_WEBHOOK_MAX_ANTIGUEDAD:5m}
+    webhook-max-adelanto: ${MP_WEBHOOK_MAX_ADELANTO:30s}
+    idempotencia-reserva-ttl: ${MP_IDEMPOTENCIA_RESERVA_TTL:2m}
     connect-timeout: ${MP_CONNECT_TIMEOUT:2s}
     read-timeout: ${MP_READ_TIMEOUT:5s}
     usar-sandbox-init-point: ${MP_USAR_SANDBOX_INIT_POINT:false}
