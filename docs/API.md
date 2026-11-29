@@ -33,8 +33,9 @@ opcionales de paginación `page` (por defecto `0`, `>= 0`) y `size` (por defecto
 | `PUT /api/animales/{id}` | COORDINADOR | `AnimalRequest` | 200, 400, 404 (no cambia el estado) |
 | `POST /api/animales/{id}/marcar-no-disponible` | COORDINADOR | `{"motivo"}` | 200, 400, 404, 409 (R-13 o no DISPONIBLE) |
 | `POST /api/animales/{id}/marcar-disponible` | COORDINADOR | — | 200, 404, 409 |
+| `GET /internal/animales?ids=1,2,...` | SERVICIO (no publicada) | — | 200 lista de `AnimalInternoResponse` (1–100 IDs), 400 |
 | `GET /internal/animales/{id}` | SERVICIO (no publicada) | — | 200, 404 |
-| `PUT /internal/animales/{id}/estado` | SERVICIO (no publicada) | `{"nuevoEstado","solicitudId"}` (`solicitudId` opcional, idempotente) | 200, 400, 404, 409 transición inválida |
+| `PUT /internal/animales/{id}/estado` | SERVICIO (no publicada) | `{"nuevoEstado","solicitudId"}` (`solicitudId` opcional, idempotente) | 200, 400, 404, 409 transición inválida o propiedad de otra solicitud |
 
 `AnimalRequest`: `nombre` (obligatorio, ≤100), `especie` (`PERRO|GATO|OTRO`), `edadMeses` (0–400),
 `tamanio` (`PEQUENIO|MEDIANO|GRANDE`), `necesidadesEspeciales` (opcional), `aptoNinios`,
@@ -47,7 +48,7 @@ opcionales de paginación `page` (por defecto `0`, `>= 0`) y `size` (por defecto
 |---|---|---|---|
 | `PUT /api/adoptantes/me/perfil` | ADOPTANTE | `PerfilRequest` | 200, 400 |
 | `GET /api/adoptantes/me/perfil` | ADOPTANTE | — | 200, 404 |
-| `GET /api/adoptantes/{adoptanteId}/perfil` | COORDINADOR | — | 200, 404 |
+| `GET /api/adoptantes/{adoptanteId}/perfil` | COORDINADOR | — | 200, 400 (`adoptanteId` > 64 chars o vacío), 404 |
 | `POST /api/solicitudes` | ADOPTANTE | `{"animalId"}` | 201 PENDIENTE o RECHAZADA (R-04); 404 animal; 409 R-01/R-02/R-03; 503 Animales |
 | `GET /api/solicitudes?estado=&controlVencido=&page=0&size=50` | ADOPTANTE (propias), COORDINADOR (todas; `controlVencido=true` solo COORDINADOR) | — | 200 lista + `X-Total-Count`, 400, 403 |
 | `GET /api/solicitudes/reportes` | COORDINADOR | — | 200 resumen por estado, controles vencidos y tiempo promedio de resolución |
@@ -80,7 +81,7 @@ Ejemplo real (verificación local del 27/10/2026, Georef en vivo):
 
 | Método y ruta | Rol | Cuerpo | Respuestas |
 |---|---|---|---|
-| `POST /api/donaciones` | ADOPTANTE | `{"monto": 500}` (header opcional `Idempotency-Key`, máx. 128 chars) | 201 con `linkPago`, 400 (D-01 o validación), 409 (`Idempotency-Key` con distinto monto, ADR-18), 503 Mercado Pago |
+| `POST /api/donaciones` | ADOPTANTE | `{"monto": 500}` (header opcional `Idempotency-Key`, máx. 128 chars) | 201 con `linkPago`, 400 (D-01 o validación), 409 (`Idempotency-Key` en vuelo o reutilizada con distinto monto, ADR-18/ADR-29), 503 Mercado Pago |
 | `GET /api/donaciones?page=0&size=50` | ADOPTANTE (propias), COORDINADOR (todas) | — | 200 lista + `X-Total-Count`, 400 |
 | `GET /api/donaciones/{id}` | dueño o COORDINADOR | — | 200 (si PENDIENTE consulta el pago), 403, 404 |
 | `GET /api/donaciones/total` | COORDINADOR | — | 200 `{"totalConfirmado","cantidad"}` |

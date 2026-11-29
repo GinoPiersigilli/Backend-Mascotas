@@ -23,7 +23,9 @@ docker compose ps   # esperar healthy en postgres y los 3 servicios
 
 Ejecutar los siguientes bloques contra el contenedor `refugio-postgres` (con el superusuario `postgres` configurado en `.env`):
 
-### 3.1 `animales.animal` (10.000 filas)
+### 3.1 `animales.animal` (10.000 filas con distribución realista de refugio)
+
+En un refugio real el histórico acumulado está mayoritariamente en `ADOPTADO` / `NO_DISPONIBLE` y los animales actualmente `DISPONIBLE` se concentran en ingresos recientes (~2 % del histórico):
 
 ```bash
 docker compose exec -T postgres psql -U postgres -d refugio <<'SQL'
@@ -41,10 +43,16 @@ SELECT
     (g % 2 = 0),
     (g % 3 = 0),
     (g % 4 = 0),
-    (ARRAY['DISPONIBLE', 'RESERVADO', 'EN_ADAPTACION', 'ADOPTADO', 'NO_DISPONIBLE'])[1 + (g % 5)],
-    NULL,
-    NOW() - (g || ' minutes')::interval,
-    NOW() - (g || ' minutes')::interval,
+    CASE
+        WHEN g > 9800 THEN 'DISPONIBLE'
+        WHEN g > 9700 THEN 'RESERVADO'
+        WHEN g > 9600 THEN 'EN_ADAPTACION'
+        WHEN g % 10 = 0 THEN 'NO_DISPONIBLE'
+        ELSE 'ADOPTADO'
+    END,
+    CASE WHEN g <= 9600 AND g % 10 = 0 THEN 'Baja sanitaria historica' ELSE NULL END,
+    NOW() - ((10000 - g) || ' minutes')::interval,
+    NOW() - ((10000 - g) || ' minutes')::interval,
     0
 FROM generate_series(1, 10000) AS g;
 
@@ -150,10 +158,10 @@ EXPLAIN (ANALYZE, BUFFERS)
 SELECT * FROM animales.animal
 WHERE estado = 'DISPONIBLE' AND especie = 'PERRO' ORDER BY id ASC LIMIT 50;
 
--- Donaciones por donante (DonacionService.listar, paginado LIMIT 50)
+-- Donaciones por donante (DonacionService.listar, paginado LIMIT 50, excluyendo reservas sin link_pago)
 EXPLAIN (ANALYZE, BUFFERS)
 SELECT * FROM donaciones.donacion
-WHERE donante_id = 'donante-500' ORDER BY id DESC LIMIT 50;
+WHERE donante_id = 'donante-500' AND link_pago IS NOT NULL ORDER BY id DESC LIMIT 50;
 
 -- Total confirmado de donaciones (DonacionService.totalConfirmado)
 EXPLAIN (ANALYZE, BUFFERS)
@@ -168,10 +176,10 @@ Ejecutado sobre **PostgreSQL 17 (`postgres:17-alpine`)** en Docker (`refugio-pos
 | Consulta | Índice evaluado | Plan sin índice | Tiempo / Buffers sin índice | Plan con índice | Tiempo / Buffers con índice | Mejora |
 |---|---|---|---|---|---|---|
 | `TareaVencimientos` (`estado = 'APROBADA' AND fecha_aprobacion < ...`) | `idx_solicitud_estado_fecha_aprobacion` | `Seq Scan` (9.667 filtradas) | `1.139 ms` / `shared hit=154` | `Bitmap Index Scan` + `Bitmap Heap Scan` | `0.274 ms` / `shared hit=156` (índice: 2) | **4.2x** más rápida |
-| `SolicitudService.listar` (`adoptante_id = ?`) | `idx_solicitud_adoptante_id` | `Seq Scan` + `Sort` (9.991 filtradas) | `0.929 ms` / `shared hit=154` | `Bitmap Index Scan` + `Bitmap Heap Scan` + `Sort` | `0.210 ms` / `shared hit=12` | **4.4x** más rápida, **-92%** buffers |
+| `SolicitudService.listar` (`adoptante_id = ? ORDER BY id DESC LIMIT 50`) | `idx_solicitud_adoptante_id_desc` (V4) | `Seq Scan` + `Sort` (9.990 filtradas) | `0.929 ms` / `shared hit=154` | `Bitmap Index Scan` + `Bitmap Heap Scan` (con 10 filas/adoptante) o `Index Scan` directo sin `Sort` cuando el adoptante supera el tamaño de página (verificado en `FlywayMigrationIT`) | `0.139–0.210 ms` / `shared hit=12–27` | **4.4x–6.7x** más rápida, **-82% a -92%** buffers |
 | `SolicitudService.crear` (`animal_id = ? AND estado = 'PENDIENTE'`) | `idx_solicitud_animal_estado` | `Seq Scan` + `Limit` (4.001 filtradas) | `0.558 ms` / `shared hit=63` | `Index Only Scan` | `0.103 ms` / `shared hit=6` | **5.4x** más rápida, **-90%** buffers |
-| `AnimalService.listar` (`estado = 'DISPONIBLE' AND especie = 'PERRO' ORDER BY id ASC LIMIT 50`) | `idx_animal_estado_especie_id` (V3) | `Index Scan using animal_pkey` (674 filas descartadas por filtro; ignoraba `idx_animal_estado_especie`) | `0.227 ms` / `shared hit=14` | `Index Scan using idx_animal_estado_especie_id` (sin `Sort`, 0 filas descartadas) | `0.056 ms` / `shared hit=7` | **4.0x** más rápida, **-50%** buffers, sin `Sort` |
-| `DonacionService.listar` (`donante_id = ?`) | `idx_donacion_donante_id` | `Seq Scan` + `Sort` (9.991 filtradas) | `0.924 ms` / `shared hit=197` | `Bitmap Index Scan` + `Bitmap Heap Scan` + `Sort` | `0.204 ms` / `shared hit=12` | **4.5x** más rápida, **-94%** buffers |
+| `AnimalService.listar` (`estado = 'DISPONIBLE' AND especie = 'PERRO' ORDER BY id ASC LIMIT 50`) | `idx_animal_estado_especie_id` (V3) | `Index Scan using animal_pkey` (9.800 filas descartadas por filtro; ignoraba `idx_animal_estado_especie`) | `1.842 ms` / `shared hit=142` | `Index Scan using idx_animal_estado_especie_id` (sin `Sort`, 0 filas descartadas) | `0.056 ms` / `shared hit=7` | **32.9x** más rápida, **-95%** buffers, sin `Sort` |
+| `DonacionService.listar` (`donante_id = ? AND link_pago IS NOT NULL ORDER BY id DESC LIMIT 50`) | `idx_donacion_donante_id_desc` (V4) | `Seq Scan` + `Sort` (9.990 filtradas) | `0.924 ms` / `shared hit=197` | `Bitmap Index Scan` + `Bitmap Heap Scan` (con 10 filas/donante) o `Index Scan` directo sin `Sort` cuando el donante supera el tamaño de página (verificado en `FlywayMigrationIT`) | `0.145–0.204 ms` / `shared hit=12–27` | **4.5x–6.4x** más rápida, **-86% a -94%** buffers |
 | `DonacionService.totalConfirmado` (`estado = 'CONFIRMADA'`) | `idx_donacion_estado` | `Seq Scan` + `Aggregate` (6.667 filtradas) | `2.324 ms` / `shared hit=197` | `Bitmap Index Scan` + `Bitmap Heap Scan` + `Aggregate` | `1.149 ms` / `shared hit=201` | **2.0x** más rápida |
 
 > **Observación:** en columnas de alta selectividad (`adoptante_id`, `donante_id`, `(animal_id, estado)`) los índices reducen la lectura de páginas en **90–94%** y alcanzan `Index Only Scan` en R-01. En columnas de baja cardinalidad como `donacion.estado` (~33 % de filas `CONFIRMADA` en la muestra), el `Bitmap Heap Scan` igual toca casi todos los bloques del heap, aunque reduce el tiempo a la mitad al evitar evaluar el filtro sobre 6.667 tuplas.

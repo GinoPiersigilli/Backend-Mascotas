@@ -113,21 +113,21 @@ sequenceDiagram
 
     Don->>GW: POST /api/donaciones (Idempotency-Key, monto)
     GW->>DON: Reenvía + JWT ADOPTANTE
-    DON->>PG_D: Consulta (donante_id, idempotency_key) en Tx readOnly
-    alt Clave nueva
+    DON->>PG_D: TX 1: Reserva (donante_id, idempotency_key, hash SHA-256, link_pago=NULL, TTL 2m)
+    alt Clave nueva (o reserva huérfana expirada)
         DON->>MP: POST /checkout/preferences (fuera de Tx, sin Retry)
         MP-->>DON: 201 {preferenciaId, init_point}
-        DON->>PG_D: INSERT PENDIENTE + SHA-256 hash (COMMIT)
+        DON->>PG_D: TX 2: Registra preferenciaId + linkPago (COMMIT)
         DON-->>GW: 201 DonacionResponse (linkPago)
-    else Misma clave + mismo monto
+    else Misma clave confirmada + mismo monto
         DON-->>GW: 201 DonacionResponse existente (sin duplicar cobro)
-    else Misma clave + distinto monto
+    else Reserva en vuelo o distinto monto
         DON-->>GW: 409 Conflict
     end
 
     MP->>GW: POST /api/donaciones/webhooks/mercadopago (x-signature HMAC-SHA256)
     GW->>DON: Ruta pública explícita
-    DON->>DON: Verifica HMAC en tiempo constante (MP_WEBHOOK_SECRET)
+    DON->>DON: Verifica HMAC en tiempo constante + ventana anti-replay / skew 30s
     DON->>MP: GET /v1/payments/{data.id} (CB + Retry)
     MP-->>DON: 200 {status: "approved", external_reference}
     DON->>PG_D: UPDATE PENDIENTE -> CONFIRMADA (uk_donacion_pago_id)
@@ -138,12 +138,12 @@ sequenceDiagram
 
 ## 5. Aislamiento de datos y control de concurrencia
 
-- **Aislamiento por esquema y rol de base de datos:** el script `infra/postgres/init/01-esquemas.sh` revoca privilegios cruzados; cada microservicio solo puede leer y migrar su propio esquema (`animales`, `adopciones`, `donaciones`) con `Flyway` + `ddl-auto: validate`.
+- **Aislamiento por esquema y rol de base de datos:** el script `infra/postgres/init/01-esquemas.sh` revoca privilegios cruzados; cada microservicio solo puede leer y migrar su propio esquema (`animales`, `adopciones`, `donaciones`) con `Flyway` (`V1..V5`) + `ddl-auto: validate`.
 - **Invariantes concurrentes en PostgreSQL:**
-  - `adopciones.solicitud`: `uk_solicitud_animal_pendiente` (`R-01`), `uk_solicitud_adoptante_activo` (`R-02`) y `@Version` optimista (`SolicitudConcurrenciaTest` demuestra `1×200 + 1×409` ante dos aprobaciones simultáneas).
-  - `donaciones.donacion`: `uk_donacion_pago_id` (`D-03`) y `uk_donacion_donante_idempotency_key` (`ADR-18`).
+  - `adopciones.solicitud` y `adopciones.perfil`: `uk_solicitud_animal_pendiente` (`R-01`), `uk_solicitud_adoptante_activo` (`R-02`) y `@Version` optimista en ambas entidades (`SolicitudConcurrenciaTest` demuestra `1×200 + 1×409` ante dos aprobaciones simultáneas).
+  - `donaciones.donacion`: `uk_donacion_pago_id` (`D-03`), `uk_donacion_donante_idempotency_key` (`ADR-18`/`ADR-29`/`ADR-33`) y `@Version`.
   - `adopciones.shedlock` y `donaciones.shedlock`: exclusión mutua entre réplicas para tareas `@Scheduled`.
-- **Eficiencia de consultas:** `spring.jpa.open-in-view: false`, `@BatchSize(size = 50)` y paginación SQL real (`LIMIT`/`OFFSET` + `X-Total-Count`), respaldada por índices medidos con 10.000 filas en [`docs/rendimiento.md`](rendimiento.md).
+- **Eficiencia de consultas:** `spring.jpa.open-in-view: false`, `@BatchSize(size = 50)` y paginación SQL real (`LIMIT`/`OFFSET` + `X-Total-Count`), respaldada por índices compuestos sin `Sort` medidos con 10.000 filas en [`docs/rendimiento.md`](rendimiento.md).
 
 ---
 
@@ -151,8 +151,8 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    PR["Push / Pull Request"] --> V["verify: Enforcer + 237 Tests + ArchUnit + Checkstyle + SpotBugs + JaCoCo >=80%/85%"]
-    PR --> IT["integration-tests: Testcontainers PostgreSQL 17 + Flyway V1..V3"]
+    PR["Push / Pull Request"] --> V["verify: Enforcer + 249 Tests + ArchUnit + Checkstyle + SpotBugs + JaCoCo >=80%/85%"]
+    PR --> IT["integration-tests: Testcontainers PostgreSQL 17 + Flyway V1..V5 (6 IT)"]
     PR --> E2E["e2e-demo: Compose 8 contenedores + Keycloak + WireMock + prueba-humo.sh"]
     PR --> SEC["security.yml: CodeQL + gitleaks + Trivy FS & 4 imágenes + Dependency Review"]
     V & IT & E2E -->|"Tag v*"| REL["publish-release: Multi-stage Buildx -> GHCR + GitHub Release (OpenAPI JSON)"]
