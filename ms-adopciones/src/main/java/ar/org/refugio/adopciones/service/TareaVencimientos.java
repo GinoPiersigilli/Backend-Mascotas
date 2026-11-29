@@ -6,12 +6,14 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.UUID;
 
 /**
  * Tarea programada que vigila los plazos de entrega vencidos (R-09): una solicitud APROBADA
@@ -51,21 +53,25 @@ public class TareaVencimientos {
             fixedDelayString = "${adopciones.tareas.intervalo-ms:300000}")
     @SchedulerLock(name = "vencerEntregas", lockAtLeastFor = "PT30S", lockAtMostFor = "PT4M")
     public void vencerEntregas() {
-        List<Long> candidatas = solicitudService.buscarEntregasVencidas();
-        int vencidas = 0;
-        for (Long id : candidatas) {
-            try {
-                if (solicitudService.vencerEntrega(id)) {
-                    vencidas++;
-                    vencimientosProcesados.increment();
+        String cid = "job-vencer-entregas-" + UUID.randomUUID().toString().substring(0, 8);
+        try (MDC.MDCCloseable ignored = MDC.putCloseable("correlationId", cid)) {
+            List<Long> candidatas = solicitudService.buscarEntregasVencidas();
+            int vencidas = 0;
+            for (Long id : candidatas) {
+                try {
+                    if (solicitudService.vencerEntrega(id)) {
+                        vencidas++;
+                        vencimientosProcesados.increment();
+                    }
+                } catch (RuntimeException e) {
+                    vencimientosFallidos.increment();
+                    log.warn("No se pudo vencer la solicitud {} ({}); se reintenta en la proxima ejecucion",
+                            id, e.getMessage());
                 }
-            } catch (RuntimeException e) {
-                vencimientosFallidos.increment();
-                log.warn("No se pudo vencer la solicitud {} ({}); se reintenta en la proxima ejecucion", id, e.getMessage());
             }
-        }
-        if (!candidatas.isEmpty()) {
-            log.info("Vencimientos de entrega: {} candidatas, {} canceladas", candidatas.size(), vencidas);
+            if (!candidatas.isEmpty()) {
+                log.info("Vencimientos de entrega: {} candidatas, {} canceladas", candidatas.size(), vencidas);
+            }
         }
     }
 }

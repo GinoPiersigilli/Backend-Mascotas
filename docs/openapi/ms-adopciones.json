@@ -537,6 +537,8 @@
           "name" : "adoptanteId",
           "required" : true,
           "schema" : {
+            "maxLength" : 64,
+            "minLength" : 0,
             "type" : "string"
           }
         } ],
@@ -550,6 +552,16 @@
               }
             },
             "description" : "Perfil encontrado"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "Identificador de adoptante invalido"
           },
           "401" : {
             "content" : {

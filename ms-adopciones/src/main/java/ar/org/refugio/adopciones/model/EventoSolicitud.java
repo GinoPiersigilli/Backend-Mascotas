@@ -8,6 +8,7 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
@@ -20,7 +21,10 @@ import java.time.LocalDateTime;
  * de las decisiones humanas que pide el dominio (R-08). Nunca se modifica ni se borra.
  */
 @Entity
-@Table(name = "evento_solicitud")
+@Table(name = "evento_solicitud", indexes = {
+        @Index(name = "idx_evento_solicitud_solicitud_id", columnList = "solicitud_id"),
+        @Index(name = "idx_evento_solicitud_fecha", columnList = "fecha")
+})
 public class EventoSolicitud {
 
     @Id

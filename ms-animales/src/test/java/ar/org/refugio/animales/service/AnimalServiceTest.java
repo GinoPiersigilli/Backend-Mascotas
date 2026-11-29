@@ -67,24 +67,15 @@ class AnimalServiceTest {
     }
 
     @Test
-    void listarCubriendoCombinacionesDeFiltrosConYSinPaginacion() {
+    void listarCubriendoCombinacionesDeFiltrosConPaginacion() {
         Animal luna = perro();
         Pageable pageable = PageRequest.of(0, 10);
-        when(repository.findByEstadoAndEspecieOrderByIdAsc(EstadoAnimal.DISPONIBLE, Especie.PERRO)).thenReturn(List.of(luna));
-        when(repository.findByEstadoOrderByIdAsc(EstadoAnimal.DISPONIBLE)).thenReturn(List.of(luna));
-        when(repository.findByEspecieOrderByIdAsc(Especie.PERRO)).thenReturn(List.of(luna));
-        when(repository.findAllByOrderByIdAsc()).thenReturn(List.of(luna));
         when(repository.findByEstadoAndEspecie(EstadoAnimal.DISPONIBLE, Especie.PERRO, pageable)).thenReturn(new PageImpl<>(List.of(luna)));
         when(repository.findByEstado(EstadoAnimal.DISPONIBLE, pageable)).thenReturn(new PageImpl<>(List.of(luna)));
         when(repository.findByEspecie(Especie.PERRO, pageable)).thenReturn(new PageImpl<>(List.of(luna)));
         when(repository.findAll(pageable)).thenReturn(new PageImpl<>(List.of(luna)));
 
         AnimalService svc = service();
-        assertThat(svc.listar(EstadoAnimal.DISPONIBLE, Especie.PERRO)).hasSize(1);
-        assertThat(svc.listar(EstadoAnimal.DISPONIBLE, null)).hasSize(1);
-        assertThat(svc.listar(null, Especie.PERRO)).hasSize(1);
-        assertThat(svc.listar(null, null)).hasSize(1);
-
         assertThat(svc.listar(EstadoAnimal.DISPONIBLE, Especie.PERRO, pageable).getContent()).hasSize(1);
         assertThat(svc.listar(EstadoAnimal.DISPONIBLE, null, pageable).getContent()).hasSize(1);
         assertThat(svc.listar(null, Especie.PERRO, pageable).getContent()).hasSize(1);

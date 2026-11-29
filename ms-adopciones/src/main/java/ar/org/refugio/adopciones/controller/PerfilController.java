@@ -7,6 +7,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -63,13 +65,20 @@ public class PerfilController {
     @GetMapping("/{adoptanteId}/perfil")
     @Operation(summary = "Consulta el perfil de un postulante para evaluar su solicitud (COORDINADOR)")
     @ApiResponse(responseCode = "200", description = "Perfil encontrado")
+    @ApiResponse(responseCode = "400", description = "Identificador de adoptante invalido",
+            content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "401", description = "No autenticado",
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "403", description = "Rol insuficiente (requiere COORDINADOR)",
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "404", description = "El postulante no completo su perfil",
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
-    public PerfilResponse obtener(@Parameter(example = "adoptante-sub-1") @PathVariable String adoptanteId) {
+    public PerfilResponse obtener(
+            @Parameter(example = "adoptante-sub-1")
+            @PathVariable
+            @NotBlank(message = "es obligatorio")
+            @Size(max = 64, message = "admite hasta 64 caracteres")
+            String adoptanteId) {
         return service.obtener(adoptanteId);
     }
 }

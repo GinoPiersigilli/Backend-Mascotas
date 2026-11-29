@@ -124,15 +124,25 @@ class DonacionesReconciliacionYWebhookTest {
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.status").value(401));
 
-        String tsFuturo = String.valueOf(AHORA.plusSeconds(600).getEpochSecond());
-        String v1Futuro = VerificadorFirmaMercadoPago.firmar(SECRETO_TEST, "order-fut", "req-fut", tsFuturo);
+        String tsFuturoLejano = String.valueOf(AHORA.plusSeconds(60).getEpochSecond());
+        String v1FuturoLejano = VerificadorFirmaMercadoPago.firmar(SECRETO_TEST, "order-fut", "req-fut", tsFuturoLejano);
         mvc.perform(post("/api/donaciones/webhooks/mercadopago")
                         .param("type", "merchant_order")
                         .param("data.id", "order-fut")
                         .header("x-request-id", "req-fut")
-                        .header("x-signature", "ts=" + tsFuturo + ",v1=" + v1Futuro))
+                        .header("x-signature", "ts=" + tsFuturoLejano + ",v1=" + v1FuturoLejano))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.status").value(401));
+
+        // Desfase leve de reloj hacia adelante (<= 30s) se acepta para tolerar deriva NTP
+        String tsSkewLeve = String.valueOf(AHORA.plusSeconds(10).getEpochSecond());
+        String v1SkewLeve = VerificadorFirmaMercadoPago.firmar(SECRETO_TEST, "order-skew", "req-skew", tsSkewLeve);
+        mvc.perform(post("/api/donaciones/webhooks/mercadopago")
+                        .param("type", "merchant_order")
+                        .param("data.id", "order-skew")
+                        .header("x-request-id", "req-skew")
+                        .header("x-signature", "ts=" + tsSkewLeve + ",v1=" + v1SkewLeve))
+                .andExpect(status().isOk());
 
         String tsAhoraSeg = String.valueOf(AHORA.getEpochSecond());
         String v1AhoraSeg = VerificadorFirmaMercadoPago.firmar(SECRETO_TEST, "order-now", "req-now", tsAhoraSeg);

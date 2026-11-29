@@ -18,13 +18,14 @@ public interface DonacionRepository extends JpaRepository<Donacion, Long> {
 
     Optional<Donacion> findByReferencia(String referencia);
 
-    List<Donacion> findByEstadoAndFechaCreacionBeforeOrderByIdAsc(EstadoDonacion estado, LocalDateTime limite);
+    List<Donacion> findByEstadoAndLinkPagoIsNotNullAndFechaCreacionBeforeOrderByIdAsc(
+            EstadoDonacion estado, LocalDateTime limite);
 
-    List<Donacion> findAllByOrderByIdDesc();
+    List<Donacion> findByLinkPagoIsNullAndFechaCreacionBefore(LocalDateTime limite);
 
-    List<Donacion> findByDonanteIdOrderByIdDesc(String donanteId);
+    Page<Donacion> findByLinkPagoIsNotNull(Pageable pageable);
 
-    Page<Donacion> findByDonanteId(String donanteId, Pageable pageable);
+    Page<Donacion> findByDonanteIdAndLinkPagoIsNotNull(String donanteId, Pageable pageable);
 
     long countByEstado(EstadoDonacion estado);
 

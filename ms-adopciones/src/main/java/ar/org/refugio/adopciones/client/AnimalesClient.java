@@ -163,7 +163,7 @@ public class AnimalesClient {
 
     /** Pide a Animales una transicion de estado enviando solicitudId para idempotencia (WS-3). */
     public AnimalDto cambiarEstado(Long animalId, EstadoAnimal nuevoEstado, Long solicitudId) {
-        return ejecutarConCircuito(() -> solicitarCambioDeEstado(animalId, nuevoEstado, solicitudId));
+        return ejecutarConBulkheadYCircuito(() -> solicitarCambioDeEstado(animalId, nuevoEstado, solicitudId));
     }
 
     private AnimalDto solicitarCambioDeEstado(Long animalId, EstadoAnimal nuevoEstado, Long solicitudId) {
@@ -192,12 +192,18 @@ public class AnimalesClient {
         return ejecutarConCircuito(() -> retryConsulta.executeSupplier(llamada));
     }
 
+    private <T> T ejecutarConBulkheadYCircuito(Supplier<T> llamada) {
+        try {
+            return bulkhead.executeSupplier(() -> ejecutarConCircuito(llamada));
+        } catch (BulkheadFullException e) {
+            log.warn("Bulkhead '{}' lleno: mutacion a ms-animales rechazada rapido (503)", bulkhead.getName());
+            throw new ServicioNoDisponibleException("El servicio de Animales alcanzo el limite de llamadas simultaneas", e);
+        }
+    }
+
     private <T> T ejecutarConCircuito(Supplier<T> llamada) {
         try {
-            return bulkhead.executeSupplier(() -> circuitBreaker.executeSupplier(llamada));
-        } catch (BulkheadFullException e) {
-            log.warn("Bulkhead '{}' lleno: llamada a ms-animales rechazada rapido (503)", bulkhead.getName());
-            throw new ServicioNoDisponibleException("El servicio de Animales alcanzo el limite de llamadas simultaneas", e);
+            return circuitBreaker.executeSupplier(llamada);
         } catch (CallNotPermittedException e) {
             log.warn("CircuitBreaker '{}' abierto: llamada a ms-animales rechazada rapido", circuitBreaker.getName());
             throw new ServicioNoDisponibleException("El servicio de Animales no esta disponible temporalmente", e);

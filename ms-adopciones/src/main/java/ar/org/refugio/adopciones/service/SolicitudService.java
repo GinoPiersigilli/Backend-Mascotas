@@ -155,24 +155,6 @@ public class SolicitudService {
 
     // ------------------------------------------------------------------ consultas
 
-    public List<SolicitudResponse> listar(Usuario usuario, EstadoSolicitud estado) {
-        return txReadOnly.execute(st -> {
-            List<Solicitud> solicitudes;
-            if (usuario.coordinador()) {
-                solicitudes = estado == null ? solicitudRepository.findAllByOrderByIdDesc()
-                        : solicitudRepository.findByEstadoOrderByIdDesc(estado);
-            } else {
-                solicitudes = estado == null ? solicitudRepository.findByAdoptanteIdOrderByIdDesc(usuario.id())
-                        : solicitudRepository.findByAdoptanteIdAndEstadoOrderByIdDesc(usuario.id(), estado);
-            }
-            return solicitudes.stream().map(SolicitudResponse::desde).toList();
-        });
-    }
-
-    public Page<SolicitudResponse> listar(Usuario usuario, EstadoSolicitud estado, Pageable pageable) {
-        return listar(usuario, estado, null, pageable);
-    }
-
     public Page<SolicitudResponse> listar(Usuario usuario, EstadoSolicitud estado, Boolean controlVencido, Pageable pageable) {
         if (Boolean.TRUE.equals(controlVencido) && !usuario.coordinador()) {
             throw new AccesoDenegadoException("El filtro controlVencido es exclusivo del Coordinador");

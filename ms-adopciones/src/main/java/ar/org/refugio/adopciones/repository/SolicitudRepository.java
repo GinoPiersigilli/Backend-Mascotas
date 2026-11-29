@@ -20,14 +20,6 @@ public interface SolicitudRepository extends JpaRepository<Solicitud, Long> {
     /** R-01: el animal ya tiene una solicitud PENDIENTE. */
     boolean existsByAnimalIdAndEstado(Long animalId, EstadoSolicitud estado);
 
-    List<Solicitud> findByAdoptanteIdOrderByIdDesc(String adoptanteId);
-
-    List<Solicitud> findByAdoptanteIdAndEstadoOrderByIdDesc(String adoptanteId, EstadoSolicitud estado);
-
-    List<Solicitud> findAllByOrderByIdDesc();
-
-    List<Solicitud> findByEstadoOrderByIdDesc(EstadoSolicitud estado);
-
     Page<Solicitud> findByAdoptanteId(String adoptanteId, Pageable pageable);
 
     Page<Solicitud> findByAdoptanteIdAndEstado(String adoptanteId, EstadoSolicitud estado, Pageable pageable);

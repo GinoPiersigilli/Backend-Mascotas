@@ -14,6 +14,7 @@ import ar.org.refugio.common.exception.ConflictoException;
 import ar.org.refugio.common.exception.SolicitudInvalidaException;
 
 import java.time.LocalDateTime;
+import java.util.Objects;
 
 /**
  * Animal del refugio. Es el duenio de su propio estado: cualquier cambio pasa por los
@@ -150,7 +151,7 @@ public class Animal {
             }
         }
         if (this.estado.tieneAdopcionEnCurso() && this.solicitudActivaId != null
-                && solicitudId != null && !solicitudId.equals(this.solicitudActivaId)) {
+                && !Objects.equals(solicitudId, this.solicitudActivaId)) {
             throw new ConflictoException("El animal " + id + " tiene una adopcion en curso de la solicitud "
                     + solicitudActivaId);
         }

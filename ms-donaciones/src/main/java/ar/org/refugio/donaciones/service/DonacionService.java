@@ -139,10 +139,20 @@ public class DonacionService {
 
     private Donacion intentarReservar(String donanteId, BigDecimal monto, String clave, String hash,
                                       String referencia, LocalDateTime ahora) {
+        LocalDateTime limiteExpiracion = ahora.minus(props.mercadoPago().idempotenciaReservaTtl());
         try {
             return tx.execute(st -> {
-                if (repository.findByDonanteIdAndIdempotencyKey(donanteId, clave).isPresent()) {
-                    return null;
+                Optional<Donacion> previa = repository.findByDonanteIdAndIdempotencyKey(donanteId, clave);
+                if (previa.isPresent()) {
+                    Donacion existente = previa.get();
+                    if (!existente.tieneLinkPago() && existente.getFechaCreacion().isBefore(limiteExpiracion)) {
+                        log.warn("Reemplazando reserva de idempotencia expirada {} para clave {}",
+                                existente.getId(), clave);
+                        repository.delete(existente);
+                        repository.flush();
+                    } else {
+                        return null;
+                    }
                 }
                 Donacion reserva = new Donacion(referencia, donanteId, monto, null, null, ahora, clave, hash);
                 return repository.saveAndFlush(reserva);
@@ -183,21 +193,12 @@ public class DonacionService {
     }
 
     /**
-     * D-04: el donante ve las suyas; el Coordinador, todas. No consulta al
-     * proveedor.
+     * D-04: el donante ve las suyas; el Coordinador, todas (LIMIT/OFFSET en SQL).
+     * Excluye reservas transitorias de idempotencia aun sin link_pago (ADR-29/ADR-33).
      */
-    public List<DonacionResponse> listar(String usuario, boolean coordinador) {
-        return txReadOnly.execute(st -> (coordinador ? repository.findAllByOrderByIdDesc()
-                : repository.findByDonanteIdOrderByIdDesc(usuario))
-                .stream()
-                .map(d -> DonacionResponse.desde(d, d.getEstado() == EstadoDonacion.CONFIRMADA))
-                .toList());
-    }
-
-    /** D-04: version paginada del listado (LIMIT/OFFSET en SQL). */
     public Page<DonacionResponse> listar(String usuario, boolean coordinador, Pageable pageable) {
-        return txReadOnly.execute(st -> (coordinador ? repository.findAll(pageable)
-                : repository.findByDonanteId(usuario, pageable))
+        return txReadOnly.execute(st -> (coordinador ? repository.findByLinkPagoIsNotNull(pageable)
+                : repository.findByDonanteIdAndLinkPagoIsNotNull(usuario, pageable))
                 .map(d -> DonacionResponse.desde(d, d.getEstado() == EstadoDonacion.CONFIRMADA)));
     }
 
@@ -210,6 +211,9 @@ public class DonacionService {
      */
     public DonacionResponse obtener(String usuario, boolean coordinador, Long id) {
         Donacion donacion = Objects.requireNonNull(txReadOnly.execute(st -> buscar(id)));
+        if (!donacion.tieneLinkPago()) {
+            throw new RecursoNoEncontradoException("No existe la donacion " + id);
+        }
         if (!coordinador && !donacion.perteneceA(usuario)) {
             throw new AccesoDenegadoException("La donacion " + id + " pertenece a otro donante (D-04)");
         }
@@ -231,14 +235,33 @@ public class DonacionService {
     }
 
     /**
-     * F2: ids de donaciones PENDIENTE con antiguedad mayor a la configurada, para
-     * reconciliar.
+     * F2: ids de donaciones PENDIENTE confirmadas con proveedor y antiguedad mayor a la configurada,
+     * para reconciliar.
      */
     public List<Long> buscarPendientesParaReconciliar() {
         LocalDateTime limite = LocalDateTime.now(clock).minus(props.tareas().antiguedadMinima());
         return txReadOnly.execute(st -> repository
-                .findByEstadoAndFechaCreacionBeforeOrderByIdAsc(EstadoDonacion.PENDIENTE, limite)
+                .findByEstadoAndLinkPagoIsNotNullAndFechaCreacionBeforeOrderByIdAsc(EstadoDonacion.PENDIENTE, limite)
                 .stream().map(Donacion::getId).toList());
+    }
+
+    /** Depura reservas de idempotencia huerfanas (link_pago IS NULL) cuyo TTL ya expiro. */
+    public int limpiarReservasExpiradas() {
+        LocalDateTime limite = LocalDateTime.now(clock).minus(props.mercadoPago().idempotenciaReservaTtl());
+        Integer eliminadas = tx.execute(st -> {
+            List<Donacion> expiradas = repository.findByLinkPagoIsNullAndFechaCreacionBefore(limite);
+            if (expiradas.isEmpty()) {
+                return 0;
+            }
+            repository.deleteAll(expiradas);
+            repository.flush();
+            return expiradas.size();
+        });
+        int total = eliminadas == null ? 0 : eliminadas;
+        if (total > 0) {
+            log.warn("Limpieza de reservas de idempotencia huerfanas sin link_pago: {} eliminadas", total);
+        }
+        return total;
     }
 
     /**
