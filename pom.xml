@@ -39,7 +39,7 @@
         <shedlock.version>6.3.0</shedlock.version>
         <enforcer.version>3.7.0</enforcer.version>
         <checkstyle-plugin.version>3.6.0</checkstyle-plugin.version>
-        <checkstyle.version>10.26.1</checkstyle.version>
+        <checkstyle.version>14.4.0</checkstyle.version>
         <spotbugs-plugin.version>4.10.5.0</spotbugs-plugin.version>
         <archunit.version>1.5.1</archunit.version>
         <!-- Parches de seguridad detectados por Trivy (WS-5) sobre dependencias transitivas del BOM 3.5.16 -->
